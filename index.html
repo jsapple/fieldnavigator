@@ -156,7 +156,7 @@
 
       <section>
         <h3>On-line window <span id="deadbandRead"></span></h3>
-        <input id="deadband" type="range" min="1" max="20" step="1" value="10">
+        <input id="deadband" type="range" min="1" max="20" step="1" value="8">
       </section>
 
       <section>
@@ -171,18 +171,26 @@
       <section>
         <h3>This device</h3>
         <ul class="sensors" id="sensorList"></ul>
-        <p id="wakeState" class="fine"></p>
-        <p class="fine">GPS, compass, and motion pause when you leave Field Nav so the phone can sleep. Mount the phone off a steel dash if the heading wanders while you sit still.</p>
+        <p class="fine">GPS, compass, and motion pause when you leave Field Nav. Mount the phone off a steel dash if the heading wanders while you sit still.</p>
       </section>
 
       <section class="sheet-actions">
         <button id="backBtn" class="btn" type="button">Back to start</button>
       </section>
+      <details class="gps-log">
+        <summary>Record GPS log</summary>
+        <label class="check">
+          <input id="gpsLogToggle" type="checkbox">
+          <span>Save raw fixes, compass, and gyro</span>
+        </label>
+        <button id="gpsLogExport" class="btn" type="button">Export GPS log</button>
+      </details>
       <p class="fine about">Guidance math stays on this device. Nothing is uploaded.</p>
     </div>
   </dialog>
 
   <p id="toast" class="toast" hidden></p>
+  <button id="updateBtn" class="update-banner" type="button" hidden>Update ready. Restart Field Nav.</button>
   <dialog id="offsetPad" class="offset-pad" aria-label="Offset" tabindex="-1">
     <p class="offset-read"><b id="offsetEntry">20</b><span>ft</span></p>
     <div class="pad-keys">

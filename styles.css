@@ -765,6 +765,35 @@ input[type="range"] { width: 100%; accent-color: var(--leaf); }
   text-align: center;
 }
 
+.update-banner {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  top: calc(12px + var(--safe-top));
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f7f1;
+  color: #14210a;
+  font-weight: 700;
+}
+
+.gps-log {
+  margin: 16px 0;
+}
+
+.gps-log summary {
+  font-size: 0.92rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gps-log .check,
+.gps-log .btn { margin-top: 10px; }
+
 @media (orientation: landscape) and (min-width: 700px) {
   .app {
     grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);

@@ -4,8 +4,13 @@ const BASE_PPM = 8;
 const ZOOM_MIN = 0.12;
 const ZOOM_MAX = 3;
 const ZOOM_START = 0.42;
+const LOOK_AHEAD_S = 1;
 const BUFFER = 2048;
 const BUFFER_CENTER = BUFFER / 2;
+const COVERAGE_PPM = 4;
+const MAX_SEGMENTS = 200000;
+const PROCESS_ACCEL = 0.5;
+const NO_SLEEP_SRC = 'data:video/mp4;base64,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';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,18 +20,24 @@ const state = {
   boomM: 20 * FEET,
   audio: true,
   volume: 0.25,
-  contourTracking: false,
-  contourPoints: [],
   guide: 'ab',
   aHeading: null,
   nextPoints: [],
   rowPoints: [],
   turn: null,
   mount: 0,
-  deadbandM: 10 * FEET,
+  deadbandM: 8 * FEET,
+  recordGps: false,
   tally: true,
   appliedM2: 0,
   passes: {},
+  passTravel: {},
+  gaps: [],
+  coverageFull: false,
+  fieldBoomM: null,
+  gpsDegraded: false,
+  lastRawFixTs: 0,
+  rawAgree: [],
   zoom: ZOOM_START,
   nudgeM: 0,
   passLock: null,
@@ -83,6 +94,15 @@ const sensors = {
 let liveHold = null;
 let wakeLock = null;
 let wantWake = false;
+let motionFilter = createMotionFilter();
+let guidancePausedAt = 0;
+let noSleepVideo = null;
+let wantNoSleep = false;
+let lastDrawAt = 0;
+let lastVisSig = '';
+let gpsLogTimer = 0;
+let swRegistration = null;
+let acceptedUpdate = false;
 let audioCtx = null;
 let lastBeep = 0;
 let gpsRestartAt = 0;
@@ -120,6 +140,269 @@ function lerpAngle(from, to, t) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function createMotionFilter() {
+  return {
+    x: 0, y: 0, vx: 0, vy: 0,
+    px: 25, cx: 0, pvx: 4,
+    py: 25, cy: 0, pvy: 4,
+    ready: false
+  };
+}
+
+function growAxis(p, c, v, dt) {
+  const dt2 = dt * dt;
+  const dt3 = dt2 * dt;
+  const dt4 = dt2 * dt2;
+  const q = PROCESS_ACCEL * PROCESS_ACCEL;
+  return [
+    Math.min(1e6, p + 2 * dt * c + dt2 * v + q * dt4 / 4),
+    c + dt * v + q * dt3 / 2,
+    Math.min(1e6, v + q * dt2)
+  ];
+}
+
+function updateAxis(pos, vel, p, c, v, measured, accuracy) {
+  const r = Math.max(accuracy, 0.5) ** 2;
+  const s = p + r;
+  const k0 = p / s;
+  const k1 = c / s;
+  const innov = measured - pos;
+  const cOld = c;
+  return {
+    pos: pos + k0 * innov,
+    vel: vel + k1 * innov,
+    p: Math.max(1e-6, (1 - k0) * p),
+    c: (1 - k0) * cOld,
+    v: Math.max(1e-6, v - k1 * cOld)
+  };
+}
+
+function resetMotionFilter(filter, x, y, accuracy) {
+  const r = Math.max(Number.isFinite(accuracy) ? accuracy : 3, 0.5) ** 2;
+  filter.x = x;
+  filter.y = y;
+  filter.vx = 0;
+  filter.vy = 0;
+  filter.px = r;
+  filter.cx = 0;
+  filter.pvx = 4;
+  filter.py = r;
+  filter.cy = 0;
+  filter.pvy = 4;
+  filter.ready = true;
+  return filter;
+}
+
+function predictFilter(filter, dt, headingDeg, speed) {
+  if (!filter.ready || !(dt > 0)) return filter;
+  if (headingDeg != null && Number.isFinite(speed)) {
+    const rad = headingDeg * Math.PI / 180;
+    const spd = Math.max(0, speed);
+    filter.vx = Math.sin(rad) * spd;
+    filter.vy = Math.cos(rad) * spd;
+  }
+  filter.x += filter.vx * dt;
+  filter.y += filter.vy * dt;
+  const grownX = growAxis(filter.px, filter.cx, filter.pvx, dt);
+  const grownY = growAxis(filter.py, filter.cy, filter.pvy, dt);
+  filter.px = grownX[0];
+  filter.cx = grownX[1];
+  filter.pvx = grownX[2];
+  filter.py = grownY[0];
+  filter.cy = grownY[1];
+  filter.pvy = grownY[2];
+  return filter;
+}
+
+function updateFilter(filter, zx, zy, accuracy) {
+  if (!filter.ready) return resetMotionFilter(filter, zx, zy, accuracy);
+  const acc = Number.isFinite(accuracy) ? accuracy : 30;
+  const x = updateAxis(filter.x, filter.vx, filter.px, filter.cx, filter.pvx, zx, acc);
+  const y = updateAxis(filter.y, filter.vy, filter.py, filter.cy, filter.pvy, zy, acc);
+  filter.x = x.pos;
+  filter.vx = x.vel;
+  filter.px = x.p;
+  filter.cx = x.c;
+  filter.pvx = x.v;
+  filter.y = y.pos;
+  filter.vy = y.vel;
+  filter.py = y.p;
+  filter.cy = y.c;
+  filter.pvy = y.v;
+  return filter;
+}
+
+function segmentHeadingDeg(x1, y1, x2, y2) {
+  return Math.atan2(x2 - x1, y2 - y1) * 180 / Math.PI;
+}
+
+function canMergeSegments(last, next) {
+  if (!last || !next) return false;
+  if (!Number.isFinite(last.w) || !Number.isFinite(next.w)) return false;
+  if (Math.abs(last.w - next.w) > 0.001) return false;
+  if (Math.hypot(next.x1 - last.x2, next.y1 - last.y2) > 0.5) return false;
+  const h1 = segmentHeadingDeg(last.x1, last.y1, last.x2, last.y2);
+  const h2 = segmentHeadingDeg(next.x1, next.y1, next.x2, next.y2);
+  return Math.abs(angleDelta(h1, h2)) < 2;
+}
+
+function appendSegmentList(segments, segment, limit) {
+  const cap = limit == null ? MAX_SEGMENTS : limit;
+  const last = segments[segments.length - 1];
+  if (last && canMergeSegments(last, segment)) {
+    last.x2 = segment.x2;
+    last.y2 = segment.y2;
+    return 'merged';
+  }
+  if (segments.length >= cap) return 'full';
+  segments.push({
+    x1: segment.x1,
+    y1: segment.y1,
+    x2: segment.x2,
+    y2: segment.y2,
+    w: segment.w,
+    t: segment.t
+  });
+  return 'added';
+}
+
+function fixesAgree(samples) {
+  if (!samples || samples.length < 3) return false;
+  const last = samples.slice(-3);
+  const agree = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= Math.max(a.acc, b.acc);
+  return agree(last[0], last[1]) && agree(last[1], last[2]) && agree(last[0], last[2]);
+}
+
+function alignedWithLine(headingDeg, frame) {
+  if (headingDeg == null || !frame || !Number.isFinite(headingDeg)) return false;
+  const lineHeading = normDeg(Math.atan2(frame.ux, frame.uy) * 180 / Math.PI);
+  const delta = Math.abs(angleDelta(headingDeg, lineHeading));
+  const opposite = Math.abs(angleDelta(headingDeg, normDeg(lineHeading + 180)));
+  return Math.min(delta, opposite) <= 20;
+}
+
+function accumulatePass(travel, pass, dist, aligned) {
+  if (!aligned || !(dist > 0) || pass == null) return false;
+  const key = String(pass);
+  travel[key] = (travel[key] || 0) + dist;
+  return travel[key] >= 15;
+}
+
+function projectAheadPoint(pos, headingDeg, speed, seconds) {
+  if (!pos || !(seconds > 0) || headingDeg == null || !Number.isFinite(speed) || speed <= 0) return pos;
+  const rad = headingDeg * Math.PI / 180;
+  return {
+    x: pos.x + Math.sin(rad) * speed * seconds,
+    y: pos.y + Math.cos(rad) * speed * seconds
+  };
+}
+
+function advanceTurn(turn, heading, dot, now) {
+  const next = {
+    phase: turn.phase,
+    sign: turn.sign,
+    accum: turn.accum,
+    last: turn.last,
+    since: turn.since
+  };
+  if (next.phase === 'turning' && now - next.since > 20000) {
+    next.phase = 'seek';
+    return { turn: next, finished: null };
+  }
+  if (next.phase === 'seek') {
+    if (Math.abs(dot) > 0.75) {
+      next.phase = 'straight';
+      next.sign = dot > 0 ? 1 : -1;
+      next.last = heading;
+    }
+    return { turn: next, finished: null };
+  }
+  if (next.phase === 'straight') {
+    if (Math.abs(dot) < 0.45) {
+      next.phase = 'turning';
+      next.accum = 0;
+      next.last = heading;
+      next.since = now;
+    } else {
+      next.sign = dot > 0 ? 1 : -1;
+      next.last = heading;
+    }
+    return { turn: next, finished: null };
+  }
+  const step = angleDelta(next.last, heading);
+  if (Math.abs(step) > 40) {
+    next.last = heading;
+    return { turn: next, finished: null };
+  }
+  next.accum += step;
+  next.last = heading;
+  if (Math.abs(dot) > 0.75 && Math.sign(dot) === -next.sign && Math.abs(next.accum) > 150 && now - next.since > 1800) {
+    return { turn: { ...next, phase: 'seek' }, finished: { right: next.accum > 0, sign: next.sign } };
+  }
+  if (Math.abs(dot) > 0.85 && Math.sign(dot) === next.sign) next.phase = 'straight';
+  return { turn: next, finished: null };
+}
+
+function applySavedSettings(saved) {
+  const out = {};
+  if (!saved || typeof saved !== 'object') return out;
+  if (Number.isFinite(saved.boomM)) out.boomM = clamp(saved.boomM, 2 * FEET, 200 * FEET);
+  if (Number.isFinite(saved.volume)) out.volume = clamp(saved.volume, 0, 1);
+  if (saved.mount === 0 || saved.mount === 90 || saved.mount === 270) out.mount = saved.mount;
+  if (Number.isFinite(saved.deadbandM)) out.deadbandM = clamp(saved.deadbandM / FEET, 1, 20) * FEET;
+  if (Number.isFinite(saved.zoom)) {
+    const zoom = Math.abs(saved.zoom - 0.78) < 0.02 ? ZOOM_START : saved.zoom;
+    out.zoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+  }
+  if (saved.tally === false) out.tally = false;
+  if (Number.isFinite(saved.compassBias)) out.compassBias = clamp(saved.compassBias, -40, 40);
+  out.recordGps = saved.recordGps === true;
+  return out;
+}
+
+function migrateFieldRecord(field, fallbackBoomM) {
+  const fallback = Number.isFinite(fallbackBoomM) ? fallbackBoomM : 20 * FEET;
+  const source = field && typeof field === 'object' ? field : {};
+  const legacyW = Number.isFinite(source.boomM) ? source.boomM : fallback;
+  const segments = (Array.isArray(source.segments) ? source.segments : []).map((segment) => ({
+    x1: segment.x1,
+    y1: segment.y1,
+    x2: segment.x2,
+    y2: segment.y2,
+    w: Number.isFinite(segment.w) ? segment.w : legacyW,
+    t: Number.isFinite(segment.t) ? segment.t : 0
+  }));
+  let nextPoints = Array.isArray(source.nextPoints)
+    ? source.nextPoints.map((point) => ({ x: point.x, y: point.y }))
+    : [];
+  const oldContour = Array.isArray(source.contourPoints)
+    ? source.contourPoints.map((point) => ({ x: point.x, y: point.y }))
+    : [];
+  if (nextPoints.length < 2 && oldContour.length >= 2) nextPoints = oldContour;
+  let guide = 'ab';
+  if ((source.guide === 'next' || source.guide === 'saved') && nextPoints.length >= 2) guide = 'next';
+  const gaps = Array.isArray(source.gaps)
+    ? source.gaps.filter((gap) => Number.isFinite(gap.x) && Number.isFinite(gap.y)).map((gap) => ({
+      x: gap.x,
+      y: gap.y,
+      t: gap.t || 0
+    }))
+    : [];
+  const passTravel = source.passTravel && typeof source.passTravel === 'object' ? { ...source.passTravel } : {};
+  return {
+    nudgeM: Number.isFinite(source.nudgeM) ? source.nudgeM : 0,
+    segments,
+    appliedM2: Number.isFinite(source.appliedM2) ? source.appliedM2 : 0,
+    passes: source.passes && typeof source.passes === 'object' ? source.passes : {},
+    guide,
+    aHeading: Number.isFinite(source.aHeading) ? source.aHeading : null,
+    nextPoints,
+    boomM: legacyW,
+    gaps,
+    passTravel
+  };
 }
 
 function toLocal(lat, lon, origin) {
@@ -222,25 +505,17 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('fieldnav-settings-v2') || 'null');
     if (!saved) return;
-    if (Number.isFinite(saved.boomM)) state.boomM = clamp(saved.boomM, 2 * FEET, 200 * FEET);
-    if (Number.isFinite(saved.volume)) {
-      const volume = Math.abs(saved.volume - 0.75) < 0.011 ? 0.25 : saved.volume;
-      state.volume = clamp(volume, 0, 1);
-    }
+    const next = applySavedSettings(saved);
+    if (Number.isFinite(next.boomM)) state.boomM = next.boomM;
+    if (Number.isFinite(next.volume)) state.volume = next.volume;
     state.audio = state.volume > 0;
-    if (saved.mount === 0 || saved.mount === 90 || saved.mount === 270) state.mount = saved.mount;
-    if (Number.isFinite(saved.deadbandM)) {
-      const savedFeet = saved.deadbandM / FEET;
-      const feet = Math.abs(savedFeet - 5) < 0.25 ? 10 : savedFeet;
-      state.deadbandM = clamp(feet, 1, 20) * FEET;
-    }
-    if (Number.isFinite(saved.zoom)) {
-      const zoom = Math.abs(saved.zoom - 0.78) < 0.02 ? ZOOM_START : saved.zoom;
-      state.zoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
-    }
-    if (saved.tally === false) state.tally = false;
-    if (Number.isFinite(saved.compassBias)) state.compassBias = clamp(saved.compassBias, -40, 40);
+    if (next.mount != null) state.mount = next.mount;
+    if (Number.isFinite(next.deadbandM)) state.deadbandM = next.deadbandM;
+    if (Number.isFinite(next.zoom)) state.zoom = next.zoom;
+    if (next.tally === false) state.tally = false;
+    if (Number.isFinite(next.compassBias)) state.compassBias = next.compassBias;
     state.biasSaved = state.compassBias;
+    state.recordGps = next.recordGps;
   } catch (error) {
     // Keep defaults if storage is blocked.
   }
@@ -255,7 +530,8 @@ function saveSettings() {
     deadbandM: state.deadbandM,
     zoom: state.zoom,
     tally: state.tally,
-    compassBias: state.compassBias
+    compassBias: state.compassBias,
+    recordGps: state.recordGps
   };
   try { localStorage.setItem('fieldnav-settings-v2', JSON.stringify(payload)); } catch (error) {}
 }
@@ -263,10 +539,39 @@ function saveSettings() {
 function openDb() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open('fieldnav', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('kv');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const request = indexedDB.open('fieldnav', 2);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        dbPromise = null;
+        reject(new Error('storage busy'));
+      }, 2500);
+      const finish = (error, db) => {
+        if (settled) {
+          if (db) db.close();
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        if (error) {
+          dbPromise = null;
+          reject(error);
+          return;
+        }
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        if (!db.objectStoreNames.contains('gpslog')) db.createObjectStore('gpslog', { autoIncrement: true });
+      };
+      request.onsuccess = () => finish(null, request.result);
+      request.onerror = () => finish(request.error);
     });
   }
   return dbPromise;
@@ -290,6 +595,62 @@ async function idbSet(key, value) {
   });
 }
 
+function queueGpsLog(sample) {
+  if (!state.recordGps) return;
+  logGpsSample({
+    t: Date.now(),
+    compass: state.compass,
+    gyro: state.gyroZ,
+    ...sample
+  });
+}
+
+function maybeLogSensor(kind) {
+  if (!state.recordGps) return;
+  const now = performance.now();
+  if (now - gpsLogTimer < 250) return;
+  gpsLogTimer = now;
+  queueGpsLog({ kind, heading: state.heading });
+}
+
+async function logGpsSample(sample) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('gpslog', 'readwrite');
+      tx.objectStore('gpslog').add(sample);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (error) {}
+}
+
+async function exportGpsLog() {
+  try {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const request = db.transaction('gpslog', 'readonly').objectStore('gpslog').getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+    if (!rows.length) {
+      toast('No GPS log yet');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(rows)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'fieldnav-gps-log.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    toast('Could not export the GPS log');
+  }
+}
+
 function fieldRecord() {
   return {
     origin: state.origin,
@@ -299,11 +660,12 @@ function fieldRecord() {
     segments: state.segments,
     appliedM2: state.appliedM2,
     passes: state.passes,
-    contourPoints: state.contourPoints,
-    contourTracking: false,
-    guide: state.guide,
+    passTravel: state.passTravel,
+    gaps: state.gaps,
+    guide: state.guide === 'next' ? 'next' : 'ab',
     aHeading: state.aHeading,
-    nextPoints: state.nextPoints
+    nextPoints: state.nextPoints,
+    boomM: state.boomM
   };
 }
 
@@ -323,23 +685,28 @@ async function loadField() {
   try {
     const field = await idbGet('field');
     if (!field) return;
+    const migrated = migrateFieldRecord(field, state.boomM);
+    const needsStamp = Array.isArray(field.segments) && field.segments.some((segment) => !Number.isFinite(segment.w));
+    const needsGuide = field.guide === 'saved' || (Array.isArray(field.contourPoints) && field.contourPoints.length >= 2 && (!Array.isArray(field.nextPoints) || field.nextPoints.length < 2));
     state.origin = field.origin || null;
     state.aGeo = field.aGeo || null;
     state.bGeo = field.bGeo || null;
-    state.nudgeM = Number.isFinite(field.nudgeM) ? field.nudgeM : 0;
-    state.segments = Array.isArray(field.segments) ? field.segments : [];
-    state.appliedM2 = Number.isFinite(field.appliedM2) ? field.appliedM2 : 0;
-    state.passes = field.passes && typeof field.passes === 'object' ? field.passes : {};
-    state.contourPoints = Array.isArray(field.contourPoints) ? field.contourPoints.map((point) => ({ x: point.x, y: point.y })) : [];
-    state.contourTracking = false;
-    state.nextPoints = Array.isArray(field.nextPoints) ? field.nextPoints.map((point) => ({ x: point.x, y: point.y })) : [];
-    state.aHeading = Number.isFinite(field.aHeading) ? field.aHeading : null;
-    state.guide = field.guide === 'next' || field.guide === 'saved' ? field.guide : (state.contourPoints.length >= 2 && !field.guide ? 'saved' : 'ab');
+    state.nudgeM = migrated.nudgeM;
+    state.segments = migrated.segments;
+    state.appliedM2 = migrated.appliedM2;
+    state.passes = migrated.passes;
+    state.passTravel = migrated.passTravel;
+    state.gaps = migrated.gaps;
+    state.nextPoints = migrated.nextPoints;
+    state.aHeading = migrated.aHeading;
+    state.guide = migrated.guide;
+    state.fieldBoomM = migrated.boomM;
     state.rowPoints = [];
     state.turn = null;
     if (state.origin && state.aGeo) state.a = toLocal(state.aGeo.lat, state.aGeo.lon, state.origin);
     if (state.origin && state.bGeo) state.b = toLocal(state.bGeo.lat, state.bGeo.lon, state.origin);
     rebuildCoverage();
+    if (needsStamp || needsGuide) saveFieldNow();
   } catch (error) {
     // The cab still runs if storage is unavailable.
   }
@@ -357,8 +724,10 @@ function snapshotLive() {
     passLock: state.passLock,
     appliedM2: state.appliedM2,
     passes: { ...state.passes },
-    contourPoints: state.contourPoints.map((point) => ({ x: point.x, y: point.y })),
-    contourTracking: false,
+    passTravel: { ...state.passTravel },
+    gaps: state.gaps.map((gap) => ({ x: gap.x, y: gap.y, t: gap.t })),
+    fieldBoomM: state.fieldBoomM,
+    coverageFull: state.coverageFull,
     guide: state.guide,
     aHeading: state.aHeading,
     nextPoints: state.nextPoints.map((point) => ({ x: point.x, y: point.y })),
@@ -378,29 +747,37 @@ function ensureBuffer() {
 }
 
 function bufferPoint(x, y) {
-  return { x: BUFFER_CENTER + (x - coverage.ox), y: BUFFER_CENTER - (y - coverage.oy) };
+  return {
+    x: BUFFER_CENTER + (x - coverage.ox) * COVERAGE_PPM,
+    y: BUFFER_CENTER - (y - coverage.oy) * COVERAGE_PPM
+  };
 }
 
 function recenterCoverage(pos) {
   if (!pos) return;
-  const dx = Math.abs(pos.x - coverage.ox);
-  const dy = Math.abs(pos.y - coverage.oy);
-  if (dx < BUFFER_CENTER - 220 && dy < BUFFER_CENTER - 220) return;
+  if (Math.abs(pos.x - coverage.ox) < 200 && Math.abs(pos.y - coverage.oy) < 200) return;
   coverage.ox = pos.x;
   coverage.oy = pos.y;
   rebuildCoverage();
 }
 
-function strokeSegment(x1, y1, x2, y2) {
+function segmentWidth(segment) {
+  if (segment && Number.isFinite(segment.w)) return segment.w;
+  if (Number.isFinite(state.fieldBoomM)) return state.fieldBoomM;
+  return state.boomM;
+}
+
+function strokeSegment(x1, y1, x2, y2, widthM) {
   ensureBuffer();
   const start = bufferPoint(x1, y1);
   const end = bufferPoint(x2, y2);
   const inside = (point) => point.x > -80 && point.y > -80 && point.x < BUFFER + 80 && point.y < BUFFER + 80;
   if (!inside(start) && !inside(end)) return;
+  const width = Number.isFinite(widthM) ? widthM : state.boomM;
   const ctx = coverage.ctx;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1, state.boomM);
+  ctx.lineWidth = Math.max(1, width * COVERAGE_PPM);
   ctx.strokeStyle = 'rgba(47, 148, 58, 0.92)';
   ctx.globalCompositeOperation = 'source-over';
   ctx.beginPath();
@@ -412,11 +789,12 @@ function strokeSegment(x1, y1, x2, y2) {
 function rebuildCoverage() {
   ensureBuffer();
   coverage.ctx.clearRect(0, 0, BUFFER, BUFFER);
-  state.segments.forEach((segment) => strokeSegment(segment.x1, segment.y1, segment.x2, segment.y2));
+  state.segments.forEach((segment) => strokeSegment(segment.x1, segment.y1, segment.x2, segment.y2, segmentWidth(segment)));
 }
 
 function maybePaint(pos) {
   if (!state.applying || !pos) return;
+  if (state.gpsDegraded) return;
   if (state.mode === 'live' && state.fix && shownFeet(state.fix.acc) > 40) return;
   if (state.mode === 'live') {
     const speed = state.fix && state.fix.speed;
@@ -433,13 +811,28 @@ function maybePaint(pos) {
     state.lastPaint = { x: pos.x, y: pos.y };
     return;
   }
-  const segment = { x1: state.lastPaint.x, y1: state.lastPaint.y, x2: pos.x, y2: pos.y };
-  state.segments.push(segment);
-  if (state.segments.length > 8000) state.segments.splice(0, state.segments.length - 8000);
   state.appliedM2 += dist * state.boomM;
-  const guide = guidanceNow();
-  if (guide) state.passes[guide.pass] = 1;
-  strokeSegment(segment.x1, segment.y1, segment.x2, segment.y2);
+  const segment = {
+    x1: state.lastPaint.x,
+    y1: state.lastPaint.y,
+    x2: pos.x,
+    y2: pos.y,
+    w: state.boomM,
+    t: Date.now()
+  };
+  const status = appendSegmentList(state.segments, segment, MAX_SEGMENTS);
+  if (status === 'full') {
+    if (!state.coverageFull) {
+      state.coverageFull = true;
+      toast('Coverage recording is full. Older coverage stays on the map.');
+    }
+  } else {
+    strokeSegment(segment.x1, segment.y1, segment.x2, segment.y2, segment.w);
+  }
+  const here = guidanceFrom(pos, currentHeading());
+  if (here && accumulatePass(state.passTravel, here.pass, dist, alignedWithLine(currentHeading(), here.frame))) {
+    state.passes[here.pass] = 1;
+  }
   state.lastPaint = { x: pos.x, y: pos.y };
   saveFieldSoon();
 }
@@ -452,10 +845,6 @@ function vehicle() {
 function currentHeading() {
   if (state.mode === 'demo') return demo.heading;
   return state.heading;
-}
-
-function contourReady() {
-  return state.contourPoints.length >= 2;
 }
 
 function abPair() {
@@ -523,7 +912,6 @@ function headingAgreement() {
 }
 
 function activeCurve() {
-  if (state.guide === 'saved' && contourReady()) return state.contourPoints;
   if (state.guide === 'next' && state.nextPoints.length >= 2) return state.nextPoints;
   return null;
 }
@@ -661,9 +1049,7 @@ function computeContourSteer(veh, headingDeg, points, boomM, nudgeM, passLock) {
   return { steer, pass: nearest, frame: { ux: hit.ux, uy: hit.uy, lx: hit.lx, ly: hit.ly }, lineOffset, contour: true };
 }
 
-function guidanceNow() {
-  const pos = vehicle();
-  const heading = currentHeading();
+function guidanceFrom(pos, heading) {
   if (!pos || heading == null) return null;
   const curve = activeCurve();
   if (curve) return computeContourSteer(pos, heading, curve, state.boomM, state.nudgeM, state.passLock);
@@ -673,10 +1059,20 @@ function guidanceNow() {
   return computeSteer(pos, heading, pair.a, pair.b, state.boomM, state.nudgeM, state.passLock);
 }
 
+function guidanceNow() {
+  const pos = vehicle();
+  const heading = currentHeading();
+  if (!pos || heading == null) return null;
+  const speed = travelSpeed();
+  const ahead = projectAheadPoint(pos, heading, speed == null ? 0 : speed, LOOK_AHEAD_S);
+  return guidanceFrom(ahead, heading);
+}
+
 function sampleRow() {
   if (state.guide !== 'next' || !state.applying) return;
   if (state.turn && state.turn.phase === 'turning') return;
   if (turningNow()) return;
+  if (state.gpsDegraded) return;
   if (state.mode === 'live') {
     if (!state.fix || shownFeet(state.fix.acc) > 40) return;
     if (state.fix.speed != null && state.fix.speed < 0.45) return;
@@ -747,56 +1143,21 @@ function watchTurn() {
     frame = lineFrame(state.rowPoints[n - 2], state.rowPoints[n - 1]);
   }
   if (!frame) {
-    const guide = guidanceNow();
+    const guide = guidanceFrom(vehicle(), heading);
     frame = guide && guide.frame;
   }
   if (!frame) return;
   const rad = heading * Math.PI / 180;
   const dot = Math.sin(rad) * frame.ux + Math.cos(rad) * frame.uy;
   if (!state.turn) state.turn = { phase: 'seek', sign: 1, accum: 0, last: heading, since: 0 };
-  const turn = state.turn;
-  if (turn.phase === 'turning' && performance.now() - turn.since > 20000) {
-    turn.phase = 'seek';
-    return;
-  }
-  if (turn.phase === 'seek') {
-    if (Math.abs(dot) > 0.75) {
-      turn.phase = 'straight';
-      turn.sign = dot > 0 ? 1 : -1;
-      turn.last = heading;
-    }
-    return;
-  }
-  if (turn.phase === 'straight') {
-    if (Math.abs(dot) < 0.45) {
-      turn.phase = 'turning';
-      turn.accum = 0;
-      turn.last = heading;
-      turn.since = performance.now();
-    } else {
-      turn.sign = dot > 0 ? 1 : -1;
-      turn.last = heading;
-    }
-    return;
-  }
-  const step = angleDelta(turn.last, heading);
-  if (Math.abs(step) > 40) {
-    turn.last = heading;
-    return;
-  }
-  turn.accum += step;
-  turn.last = heading;
-  if (Math.abs(dot) > 0.75 && Math.sign(dot) === -turn.sign && Math.abs(turn.accum) > 150 && performance.now() - turn.since > 1800) {
-    const right = turn.accum > 0;
-    const guide = guidanceNow();
-    const base = state.passLock == null && guide ? guide.pass : (state.passLock || 0);
-    turn.phase = 'seek';
-    if (state.guide === 'next' && state.rowPoints.length >= 2) finishRow(right ? -1 : 1);
-    else state.passLock = base + (right ? -1 : 1) * turn.sign;
-    paintPass();
-    return;
-  }
-  if (Math.abs(dot) > 0.85 && Math.sign(dot) === turn.sign) turn.phase = 'straight';
+  const step = advanceTurn(state.turn, heading, dot, performance.now());
+  state.turn = step.turn;
+  if (!step.finished) return;
+  const guide = guidanceFrom(vehicle(), heading);
+  const base = state.passLock == null && guide ? guide.pass : (state.passLock || 0);
+  if (state.guide === 'next' && state.rowPoints.length >= 2) finishRow(step.finished.right ? -1 : 1);
+  else state.passLock = base + (step.finished.right ? -1 : 1) * step.finished.sign;
+  paintPass();
 }
 
 function stepDemo(dt) {
@@ -824,8 +1185,9 @@ function resetDemoPath() {
   state.lastPaint = null;
   state.appliedM2 = 0;
   state.passes = {};
-  state.contourTracking = false;
-  state.contourPoints = [];
+  state.passTravel = {};
+  state.gaps = [];
+  state.coverageFull = false;
   state.nextPoints = [];
   state.rowPoints = [];
   state.aHeading = null;
@@ -921,6 +1283,7 @@ function noteCompass(degrees, accuracy, via) {
   if (accuracy != null && accuracy >= 0) state.compassAcc = accuracy;
   state.sensorCompass = 'live';
   updateHeadingTarget();
+  maybeLogSensor('compass');
 }
 
 function fuseFromGps() {
@@ -1073,6 +1436,7 @@ function onMotion(event) {
   if (linear && linear.x != null) {
     const magnitude = Math.hypot(linear.x || 0, linear.y || 0, linear.z || 0);
     if (magnitude > 0.55) state.accelTs = performance.now();
+    maybeLogSensor('motion');
     return;
   }
   const gravity = event.accelerationIncludingGravity;
@@ -1084,6 +1448,7 @@ function onMotion(event) {
   grav.z = grav.z * 0.9 + gravity.z * 0.1;
   const magnitude = Math.hypot(gravity.x - grav.x, gravity.y - grav.y, gravity.z - grav.z);
   if (magnitude > 0.45) state.accelTs = performance.now();
+  maybeLogSensor('motion');
 }
 
 function onFix(position) {
@@ -1091,14 +1456,41 @@ function onFix(position) {
   const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : 30;
   state.gpsError = '';
   const timestamp = position.timestamp || Date.now();
-  const gap = state.fix ? (timestamp - state.fix.ts) / 1000 : 0;
+  const now = performance.now();
+  const gap = state.lastRawFixTs ? (now - state.lastRawFixTs) / 1000 : 0;
+  state.lastRawFixTs = now;
   const interrupted = gap > 6;
-  if (accuracy > 45 && state.stable && !interrupted) {
-    state.sensorGps = 'weak';
-    return;
-  }
   if (!state.origin) state.origin = { lat: coords.latitude, lon: coords.longitude };
   const local = toLocal(coords.latitude, coords.longitude, state.origin);
+  queueGpsLog({
+    kind: 'fix',
+    lat: coords.latitude,
+    lon: coords.longitude,
+    acc: accuracy,
+    speed: coords.speed,
+    course: Number.isFinite(coords.heading) ? coords.heading : null,
+    x: local.x,
+    y: local.y,
+    gpsTs: timestamp
+  });
+  const weak = accuracy > 45;
+  let jump = false;
+  if (!interrupted && state.stable && state.fix) {
+    const dist = Math.hypot(local.x - state.stable.x, local.y - state.stable.y);
+    const dt = Math.max(0.2, (now - state.fix.localTs) / 1000);
+    const limit = Math.max(12, (state.fix.speed || 0) * dt * 4 + accuracy);
+    if (dist > limit && dist > 8) jump = true;
+  }
+  state.rawAgree.push({ x: local.x, y: local.y, acc: accuracy });
+  if (state.rawAgree.length > 3) state.rawAgree.shift();
+  const agreed = fixesAgree(state.rawAgree);
+  const recovered = !weak && !jump;
+  if (state.stable && !recovered && !(state.gpsDegraded && agreed)) {
+    state.gpsDegraded = true;
+    state.sensorGps = weak ? 'weak' : 'reject';
+    state.rough = true;
+    return;
+  }
   const previous = state.stable ? { x: state.stable.x, y: state.stable.y } : null;
   const speed = coords.speed == null || coords.speed < 0 ? null : coords.speed;
   let travel = speed;
@@ -1107,28 +1499,23 @@ function onFix(position) {
     const derived = Math.hypot(local.x - state.stable.x, local.y - state.stable.y) / step;
     if (derived >= 0.3 && derived < 12) travel = derived;
   }
+  const snap = !motionFilter.ready || interrupted || (agreed && !recovered);
+  if (snap) resetMotionFilter(motionFilter, local.x, local.y, accuracy);
+  else updateFilter(motionFilter, local.x, local.y, accuracy);
+  state.stable = { x: motionFilter.x, y: motionFilter.y };
+  state.gpsDegraded = false;
+  state.rawAgree = [];
   if (interrupted) {
-    state.stable = { x: local.x, y: local.y };
     state.lastPaint = null;
     state.turn = null;
-  } else if (state.stable && state.fix) {
-    const dist = Math.hypot(local.x - state.stable.x, local.y - state.stable.y);
-    const dt = Math.max(0.2, (timestamp - state.fix.ts) / 1000);
-    const limit = Math.max(12, (travel || 0) * dt * 4 + accuracy);
-    if (dist > limit && dist > 8) {
-      state.sensorGps = 'reject';
-      return;
-    }
   }
-  const moving = (travel != null && travel > 0.45) || performance.now() - state.accelTs < 1500;
-  const feet = shownFeet(accuracy);
-  if (!state.stable) state.stable = { x: local.x, y: local.y };
-  else if (moving || feet <= 40) absorbFix(local, feet, moving);
-  gpsTrail.push({ x: local.x, y: local.y, acc: accuracy, ts: performance.now() });
-  const trailCutoff = performance.now() - 2500;
+  gpsTrail.push({ x: local.x, y: local.y, acc: accuracy, ts: now });
+  const trailCutoff = now - 2500;
   while (gpsTrail.length && gpsTrail[0].ts < trailCutoff) gpsTrail.shift();
   if (gpsTrail.length > 12) gpsTrail.splice(0, gpsTrail.length - 12);
+  const feet = shownFeet(accuracy);
   state.rough = feet > 40;
+  const moving = (travel != null && travel > 0.45) || now - state.accelTs < 1500;
   let course = Number.isFinite(coords.heading) ? coords.heading : null;
   if (course == null && previous && travel != null && travel > 0.8) {
     const dx = local.x - previous.x;
@@ -1148,60 +1535,23 @@ function onFix(position) {
     lat: coords.latitude,
     lon: coords.longitude,
     ts: timestamp,
-    localTs: performance.now(),
+    localTs: now,
     held: !moving
   };
   state.sensorGps = feet <= 20 ? 'good' : feet <= 40 ? 'fair' : 'poor';
   fuseFromGps();
 }
 
-function absorbFix(local, feet, moving) {
-  let crossGain = feet <= 8 ? 0.22 : feet <= 20 ? 0.14 : feet <= 40 ? 0.07 : 0.03;
-  let alongGain = feet <= 20 ? 0.72 : feet <= 40 ? 0.42 : 0.18;
-  if (!moving) {
-    crossGain *= 0.45;
-    alongGain *= 0.45;
-  }
-  const dx = local.x - state.stable.x;
-  const dy = local.y - state.stable.y;
-  const frame = state.a && state.b ? lineFrame(state.a, state.b) : null;
-  if (!frame) {
-    const gain = Math.max(crossGain, alongGain * 0.85);
-    state.stable.x += dx * gain;
-    state.stable.y += dy * gain;
-    return;
-  }
-  const along = dx * frame.ux + dy * frame.uy;
-  const cross = dx * frame.lx + dy * frame.ly;
-  state.stable.x += frame.ux * along * alongGain + frame.lx * cross * crossGain;
-  state.stable.y += frame.uy * along * alongGain + frame.ly * cross * crossGain;
-}
-
 function coastPosition(dt) {
-  if (state.mode !== 'live' || !state.stable || !state.fix || state.fix.held) return;
-  const age = (performance.now() - state.fix.localTs) / 1000;
-  if (age < 0.05 || age > 6) return;
-  const speed = state.fix.speed;
-  const heading = state.heading;
-  if (speed == null || speed < 0.6 || heading == null) return;
-  const radians = heading * Math.PI / 180;
-  const vx = Math.sin(radians) * speed;
-  const vy = Math.cos(radians) * speed;
-  let frame = null;
-  const curve = activeCurve();
-  if (curve) {
-    const hit = closestOnPolyline(curve, state.stable);
-    if (hit) frame = { ux: hit.ux, uy: hit.uy };
-  }
-  if (!frame && state.a && state.b) frame = lineFrame(state.a, state.b);
-  if (frame) {
-    const along = vx * frame.ux + vy * frame.uy;
-    state.stable.x += frame.ux * along * dt;
-    state.stable.y += frame.uy * along * dt;
-    return;
-  }
-  state.stable.x += vx * dt;
-  state.stable.y += vy * dt;
+  if (state.mode !== 'live' || !state.stable || !motionFilter.ready) return;
+  const sinceAccept = state.fix ? (performance.now() - state.fix.localTs) / 1000 : 999;
+  const limit = state.gpsDegraded ? 10 : 6;
+  if (sinceAccept < 0.05 || sinceAccept > limit) return;
+  if (state.fix && state.fix.held && !state.gpsDegraded) return;
+  const speed = state.fix && state.fix.speed != null ? state.fix.speed : 0;
+  predictFilter(motionFilter, dt, state.heading, speed);
+  state.stable.x = motionFilter.x;
+  state.stable.y = motionFilter.y;
 }
 
 function markFix() {
@@ -1316,36 +1666,82 @@ async function requestSensorPermissions() {
   }
 }
 
+function pageFocused() {
+  return typeof document !== 'undefined'
+    && document.visibilityState === 'visible'
+    && document.hasFocus();
+}
+
 function onWakeRelease(event) {
   if (event && event.target && event.target !== wakeLock) return;
   wakeLock = null;
   state.awake = false;
   paintWake();
-  if (wantWake && document.visibilityState === 'visible') holdWake(true);
+  if (wantWake && pageFocused()) holdWake(true);
+}
+
+function ensureNoSleepVideo() {
+  if (noSleepVideo) return noSleepVideo;
+  const video = document.createElement('video');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.muted = true;
+  video.defaultMuted = true;
+  video.loop = true;
+  video.src = NO_SLEEP_SRC;
+  video.setAttribute('aria-hidden', 'true');
+  video.tabIndex = -1;
+  video.style.cssText = 'position:fixed;width:1px;height:1px;left:0;bottom:0;opacity:0.01;pointer-events:none;';
+  document.body.appendChild(video);
+  noSleepVideo = video;
+  return video;
+}
+
+function noSleepPlaying() {
+  return Boolean(noSleepVideo && !noSleepVideo.paused && wantNoSleep);
+}
+
+function armNoSleep() {
+  if (!pageFocused()) return;
+  wantNoSleep = true;
+  const video = ensureNoSleepVideo();
+  video.muted = true;
+  const pending = video.play();
+  if (pending && pending.catch) pending.catch(() => {});
+}
+
+function stopNoSleep() {
+  wantNoSleep = false;
+  if (noSleepVideo) noSleepVideo.pause();
 }
 
 async function holdWake(on) {
   const token = ++wakeToken;
-  wantWake = on && document.visibilityState === 'visible';
-  if (!wantWake) {
+  const allow = Boolean(on) && pageFocused();
+  wantWake = allow;
+  if (!allow) {
     const lock = wakeLock;
     wakeLock = null;
     if (lock) {
       try { await lock.release(); } catch (error) {}
     }
+    stopNoSleep();
     if (token !== wakeToken) return;
     state.awake = false;
+    state.wakeNote = '';
     paintWake();
     return;
   }
   if (wakeLock) {
+    stopNoSleep();
     state.awake = true;
+    state.wakeNote = '';
     paintWake();
     return;
   }
   if (!navigator.wakeLock) {
-    state.awake = false;
-    state.wakeNote = 'This browser cannot hold the screen on';
+    state.awake = noSleepPlaying();
+    state.wakeNote = state.awake ? 'Holding the screen with a silent video' : 'Tap the screen once to keep it awake';
     paintWake();
     return;
   }
@@ -1357,12 +1753,13 @@ async function holdWake(on) {
     }
     wakeLock = lock;
     wakeLock.addEventListener('release', onWakeRelease);
+    stopNoSleep();
     state.awake = true;
     state.wakeNote = '';
   } catch (error) {
     if (token !== wakeToken) return;
-    state.awake = false;
-    state.wakeNote = 'Tap the screen once to keep it awake';
+    state.awake = noSleepPlaying();
+    state.wakeNote = state.awake ? 'Holding the screen with a silent video' : 'Tap the screen once to keep it awake';
   }
   paintWake();
 }
@@ -1385,6 +1782,9 @@ function audioNeedsResume() {
 }
 
 function ensureAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (error) {}
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context) return null;
   if (!audioCtx) {
@@ -1440,6 +1840,14 @@ function serviceAudio(steer) {
 }
 
 function pauseField() {
+  if (state.running && !guidancePausedAt) {
+    guidancePausedAt = performance.now();
+    const pos = vehicle();
+    if (pos) {
+      state.gaps.push({ x: pos.x, y: pos.y, t: Date.now() });
+      saveFieldSoon();
+    }
+  }
   state.turn = null;
   state.lastPaint = null;
   clearHeadingLock();
@@ -1447,6 +1855,7 @@ function pauseField() {
   if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
   stopLiveSensors();
   stopLoop();
+  stopNoSleep();
   holdWake(false);
 }
 
@@ -1457,6 +1866,14 @@ function syncSession() {
     paintWake();
     return;
   }
+  if (guidancePausedAt && state.running) {
+    const elapsed = (performance.now() - guidancePausedAt) / 1000;
+    guidancePausedAt = 0;
+    if (elapsed >= 0.5) {
+      const seconds = Math.max(1, Math.round(elapsed));
+      toast(`Guidance was paused for ${seconds} s. Coverage may have a gap.`);
+    }
+  } else guidancePausedAt = 0;
   holdWake(true);
   if (!state.running) {
     stopLiveSensors();
@@ -1474,7 +1891,7 @@ function syncSession() {
 function reviveGps() {
   if (state.mode !== 'live' || !state.running || document.visibilityState !== 'visible') return;
   if (state.gpsError === 'Location permission denied') return;
-  const age = state.fix ? (performance.now() - state.fix.localTs) / 1000 : 999;
+  const age = state.lastRawFixTs ? (performance.now() - state.lastRawFixTs) / 1000 : (state.fix ? (performance.now() - state.fix.localTs) / 1000 : 999);
   if (age < 8 || performance.now() - gpsRestartAt < 8000) return;
   gpsRestartAt = performance.now();
   if (sensors.watchId != null && navigator.geolocation) {
@@ -1522,6 +1939,7 @@ async function enterLive() {
     Object.assign(state, liveHold);
     liveHold = null;
     rebuildCoverage();
+    if (state.stable) resetMotionFilter(motionFilter, state.stable.x, state.stable.y, (state.fix && state.fix.acc) || 4);
   }
   state.mode = 'live';
   state.running = true;
@@ -1642,59 +2060,6 @@ function markB() {
   paintStatic();
 }
 
-function shiftLineHere() {
-  const pos = vehicle();
-  const guide = guidanceNow();
-  if (!pos || !guide) {
-    toast(state.guide === 'next' ? 'Drive the contour before shifting' : 'Set a line before shifting');
-    return;
-  }
-  let signed = 0;
-  const curve = activeCurve();
-  if (curve) {
-    const hit = closestOnPolyline(curve, pos);
-    if (!hit) return;
-    signed = hit.signedLeft;
-  } else {
-    const pair = abPair();
-    const frame = pair && lineFrame(pair.a, pair.b);
-    if (!frame) return;
-    signed = (pos.x - pair.a.x) * frame.lx + (pos.y - pair.a.y) * frame.ly;
-  }
-  const pass = state.passLock == null ? guide.pass : state.passLock;
-  state.nudgeM = clamp(signed - pass * state.boomM, -state.boomM, state.boomM);
-  saveFieldSoon();
-  toast('Line shifted under you');
-}
-
-function nudgeLine(direction) {
-  const pos = vehicle();
-  let frame = null;
-  if (contourReady() && pos) {
-    const hit = closestOnPolyline(state.contourPoints, pos);
-    if (hit) frame = hit;
-  } else if (state.a && state.b) {
-    frame = lineFrame(state.a, state.b);
-  }
-  if (!frame && !contourReady() && !(state.a && state.b)) {
-    toast(state.contourTracking ? 'Finish the contour before shifting the line' : 'Mark A and B before shifting the line');
-    return;
-  }
-  const step = 0.0508;
-  const heading = currentHeading();
-  if (!frame || heading == null) {
-    state.nudgeM += direction * step;
-  } else {
-    const radians = heading * Math.PI / 180;
-    const align = frame.lx * Math.cos(radians) + frame.ly * -Math.sin(radians);
-    const denom = Math.abs(align) < 0.35 ? Math.sign(align || 1) * 0.35 : align;
-    state.nudgeM += (direction * step) / denom;
-  }
-  state.nudgeM = clamp(state.nudgeM, -state.boomM, state.boomM);
-  saveFieldSoon();
-  toast(direction > 0 ? 'Line moved right' : 'Line moved left');
-}
-
 function setApplying(on) {
   state.applying = on;
   state.lastPaint = null;
@@ -1702,8 +2067,6 @@ function setApplying(on) {
 }
 
 function clearContour() {
-  state.contourTracking = false;
-  state.contourPoints = [];
   state.nextPoints = [];
   state.rowPoints = [];
   state.turn = null;
@@ -1714,11 +2077,11 @@ function clearContour() {
 }
 
 function curveReady() {
-  return state.nextPoints.length >= 2 || contourReady();
+  return state.nextPoints.length >= 2;
 }
 
 function contourRecording() {
-  return state.guide === 'next' && state.nextPoints.length < 2 && !contourReady();
+  return state.guide === 'next' && state.nextPoints.length < 2;
 }
 
 function toggleNext() {
@@ -1739,7 +2102,7 @@ function toggleNext() {
   }
   if (curveReady()) {
     if (state.guide === 'ab') {
-      state.guide = state.nextPoints.length >= 2 ? 'next' : 'saved';
+      state.guide = 'next';
       state.passLock = null;
       state.turn = null;
       clearHeadingLock();
@@ -1797,8 +2160,13 @@ function newField() {
   state.passLock = null;
   state.appliedM2 = 0;
   state.passes = {};
-  state.contourTracking = false;
-  state.contourPoints = [];
+  state.passTravel = {};
+  state.gaps = [];
+  state.coverageFull = false;
+  state.fieldBoomM = state.boomM;
+  state.gpsDegraded = false;
+  state.rawAgree = [];
+  motionFilter = createMotionFilter();
   state.nextPoints = [];
   state.rowPoints = [];
   state.aHeading = null;
@@ -1823,7 +2191,7 @@ function newField() {
 }
 
 function currentPassNumber() {
-  const guide = guidanceNow();
+  const guide = guidanceFrom(vehicle(), currentHeading());
   if (guide) return guide.pass;
   return state.passLock || 0;
 }
@@ -2032,6 +2400,29 @@ function drawMarker(ctx, point, ppm, color) {
   ctx.fill();
 }
 
+function drawGapHatches(ctx, ppm) {
+  if (!state.gaps.length || !(ppm > 0)) return;
+  state.gaps.forEach((gap) => {
+    const s = 7 / ppm;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gap.x - s, gap.y - s, s * 2, s * 2);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(232, 180, 60, 0.95)';
+    ctx.lineWidth = 1.4 / ppm;
+    for (let i = -3; i <= 3; i += 1) {
+      ctx.moveTo(gap.x - s + i * s * 0.7, gap.y - s);
+      ctx.lineTo(gap.x - s + i * s * 0.7 + s * 2, gap.y + s);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(232, 180, 60, 0.95)';
+    ctx.lineWidth = 1.6 / ppm;
+    ctx.strokeRect(gap.x - s, gap.y - s, s * 2, s * 2);
+  });
+}
+
 function drawCoverage(ctx, pos, ppm) {
   if (!coverage.canvas || !pos || !(ppm > 0)) return;
   const canvas = els.map;
@@ -2044,18 +2435,22 @@ function drawCoverage(ctx, pos, ppm) {
   const maxX = pos.x + far;
   const minY = pos.y - far;
   const maxY = pos.y + far;
-  const sx = BUFFER_CENTER + (minX - coverage.ox);
-  const sy = BUFFER_CENTER - (maxY - coverage.oy);
+  const spanX = (maxX - minX) * COVERAGE_PPM;
+  const spanY = (maxY - minY) * COVERAGE_PPM;
+  const sx = BUFFER_CENTER + (minX - coverage.ox) * COVERAGE_PPM;
+  const sy = BUFFER_CENTER - (maxY - coverage.oy) * COVERAGE_PPM;
   const x0 = Math.max(0, Math.floor(sx));
   const y0 = Math.max(0, Math.floor(sy));
-  const x1 = Math.min(BUFFER, Math.ceil(sx + (maxX - minX)));
-  const y1 = Math.min(BUFFER, Math.ceil(sy + (maxY - minY)));
+  const x1 = Math.min(BUFFER, Math.ceil(sx + spanX));
+  const y1 = Math.min(BUFFER, Math.ceil(sy + spanY));
   if (x1 - x0 < 1 || y1 - y0 < 1) return;
-  const worldW = x1 - x0;
-  const worldH = y1 - y0;
+  const srcW = x1 - x0;
+  const srcH = y1 - y0;
+  const worldW = srcW / COVERAGE_PPM;
+  const worldH = srcH / COVERAGE_PPM;
   const place = boomAnchor(pos, currentHeading() || 0, ppm);
-  const worldX = coverage.ox + (x0 - BUFFER_CENTER) + (place.x - pos.x);
-  const northY = coverage.oy + (BUFFER_CENTER - y0) + (place.y - pos.y);
+  const worldX = coverage.ox + (x0 - BUFFER_CENTER) / COVERAGE_PPM + (place.x - pos.x);
+  const northY = coverage.oy + (BUFFER_CENTER - y0) / COVERAGE_PPM + (place.y - pos.y);
   const southY = northY - worldH;
   const midY = (northY + southY) / 2;
   ctx.save();
@@ -2063,7 +2458,7 @@ function drawCoverage(ctx, pos, ppm) {
   ctx.translate(worldX, midY);
   ctx.scale(1, -1);
   ctx.translate(-worldX, -midY);
-  ctx.drawImage(coverage.canvas, x0, y0, worldW, worldH, worldX, southY, worldW, worldH);
+  ctx.drawImage(coverage.canvas, x0, y0, srcW, srcH, worldX, southY, worldW, worldH);
   ctx.restore();
 }
 
@@ -2097,11 +2492,11 @@ function draw() {
     if (pair) drawFaintLine(ctx, ppm, pair.a, pair.b);
   } else drawSwaths(ctx, pos, ppm, guide);
   if (state.guide === 'ab' && state.nextPoints.length >= 2) drawPolyline(ctx, ppm, state.nextPoints, false);
-  if (state.guide !== 'saved' && contourReady()) drawPolyline(ctx, ppm, state.contourPoints, false);
   if (state.rowPoints.length >= 2) drawPolyline(ctx, ppm, state.rowPoints, true);
   if (state.a) drawMarker(ctx, state.a, ppm, '#2f9a45');
   if (state.b) drawMarker(ctx, state.b, ppm, '#d23b3b');
   drawBoom(ctx, pos, headingDeg, ppm);
+  drawGapHatches(ctx, ppm);
 
   const anchor = screenAnchor();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2166,7 +2561,8 @@ function updateReadout(guide) {
   document.body.dataset.steer = guide ? state.steerBand : 'none';
   const waiting = state.mode === 'live' && !vehicle();
   const idle = !recordingContour && !guide;
-  const gpsStale = state.mode === 'live' && (!state.fix || performance.now() - state.fix.localTs > 15000);
+  const rawAge = state.lastRawFixTs ? (performance.now() - state.lastRawFixTs) / 1000 : 999;
+  const gpsStale = state.mode === 'live' && rawAge > 15;
   els.steerDir.classList.toggle('prompt', (idle || recordingContour) && !waiting && !gpsStale);
   if (gpsStale || (waiting && !guide)) {
     setText(els.steerDir, 'WAITING FOR GPS');
@@ -2213,7 +2609,10 @@ function paintGps() {
   if (state.mode === 'demo') {
     pill.classList.add('ok');
     setText(pill, 'DEMO');
-  } else if (!state.fix || performance.now() - state.fix.localTs > 8000) {
+  } else if (state.gpsDegraded) {
+    setText(pill, 'GPS poor');
+    pill.classList.add('poor');
+  } else if (!state.fix || (state.lastRawFixTs ? (performance.now() - state.lastRawFixTs) > 8000 : true)) {
     setText(pill, state.gpsError || 'GPS …');
     pill.classList.add('poor');
   } else {
@@ -2225,7 +2624,7 @@ function paintGps() {
 }
 
 function patternName() {
-  if (state.guide === 'next' || state.guide === 'saved') return 'Guiding on contour';
+  if (state.guide === 'next') return 'Guiding on contour';
   if (state.aHeading != null && !state.b) return 'Guiding on A+';
   return 'Guiding on A-B';
 }
@@ -2372,13 +2771,14 @@ function syncSheet() {
   els.volume.value = String(Math.round(state.volume * 100));
   setText(els.volumeRead, `${els.volume.value}%`);
   els.tallyToggle.checked = state.tally;
+  if (els.gpsLogToggle) els.gpsLogToggle.checked = state.recordGps;
   paintMount();
   paintPass();
   renderSensors();
 }
 
 function powerLabel() {
-  if (document.visibilityState !== 'visible') return 'Resting in the background';
+  if (!pageFocused()) return 'Resting in the background';
   if (state.awake) return 'Awake while this app is open';
   return state.wakeNote || 'Waiting for a tap';
 }
@@ -2386,7 +2786,9 @@ function powerLabel() {
 function renderSensors() {
   const gps = state.mode === 'demo'
     ? 'Not used in the preview'
-    : state.gpsError
+    : state.gpsDegraded
+      ? 'GPS poor'
+      : state.gpsError
       || (state.sensorGps === 'searching' ? 'Searching' : '')
       || (state.fix ? `± ${formatDistance(state.fix.acc)}${state.fix.held ? ' · holding still' : ''}` : 'Waiting');
   const compass = state.mode === 'demo'
@@ -2421,6 +2823,39 @@ function paintStatic() {
   updateReadout(guide);
 }
 
+function visibleSignature(guide) {
+  const pos = vehicle();
+  const fix = state.fix;
+  return [
+    state.mode,
+    pos ? pos.x.toFixed(2) : '',
+    pos ? pos.y.toFixed(2) : '',
+    state.heading == null ? '' : state.heading.toFixed(1),
+    guide ? guide.steer.toFixed(2) : '',
+    guide ? guide.pass : '',
+    state.passLock == null ? 'auto' : state.passLock,
+    state.applying ? 1 : 0,
+    state.steerBand,
+    state.zoom.toFixed(3),
+    state.deadbandM.toFixed(3),
+    state.segments.length,
+    state.gaps.length,
+    state.nudgeM.toFixed(3),
+    state.gpsDegraded ? 1 : 0,
+    fix ? shownFeet(fix.acc) : '',
+    fix && fix.speed != null ? fix.speed.toFixed(2) : '',
+    state.boomM.toFixed(3),
+    els.map ? els.map.width : 0,
+    els.map ? els.map.height : 0,
+    state.a ? 1 : 0,
+    state.b ? 1 : 0,
+    state.guide,
+    state.nextPoints.length,
+    state.rowPoints.length,
+    Object.keys(state.passes).length
+  ].join('|');
+}
+
 function loop(timestamp) {
   if (!state.running || document.visibilityState !== 'visible') {
     rafId = 0;
@@ -2438,12 +2873,20 @@ function loop(timestamp) {
     sampleRow();
     watchTurn();
     lockAPlus();
-    const gpsStale = state.mode === 'live' && (!state.fix || performance.now() - state.fix.localTs > 15000);
+    const rawAge = state.lastRawFixTs ? (performance.now() - state.lastRawFixTs) / 1000 : 999;
+    const gpsStale = state.mode === 'live' && rawAge > 15;
     const guide = gpsStale ? null : guidanceNow();
     serviceAudio(guide);
     maybePaint(vehicle());
-    draw();
-    updateReadout(guide);
+    if (timestamp - lastDrawAt >= 50) {
+      const sig = visibleSignature(guide);
+      if (sig !== lastVisSig) {
+        lastVisSig = sig;
+        draw();
+        updateReadout(guide);
+      }
+      lastDrawAt = timestamp;
+    }
   } catch (error) {
     console.error(error);
   }
@@ -2454,6 +2897,8 @@ function startLoop() {
   if (rafId) cancelAnimationFrame(rafId);
   rafId = 0;
   lastFrame = 0;
+  lastDrawAt = 0;
+  lastVisSig = '';
   rafId = requestAnimationFrame(loop);
 }
 
@@ -2465,13 +2910,13 @@ function stopLoop() {
 
 function bind() {
   const ids = [
-    'splash', 'cab', 'startBtn', 'demoBtn', 'installBtn', 'installHint', 'offlineFlag',
+    'splash', 'cab', 'startBtn', 'demoBtn', 'installBtn', 'installHint',
     'gpsPill', 'gpsCard', 'gpsLat', 'gpsLon', 'gpsClose', 'compassBtn', 'steerDir', 'speedRead',
     'headRead', 'lightbar', 'markA', 'markB', 'applyBtn',
     'contourBtn', 'dockPassMinus', 'dockPassAuto', 'dockPassMode', 'dockPassPlus',
     'boomChip', 'boomNum', 'offsetBtn', 'offsetPad', 'offsetEntry', 'offsetCancel', 'offsetDone', 'passChip', 'acreChip', 'map', 'rose', 'zoomIn', 'zoomOut', 'sheet', 'closeSheet',
     'deadband', 'deadbandRead', 'volume', 'volumeRead',
-    'tallyToggle', 'sensorList', 'wakeState', 'clearLine', 'clearContour', 'newField', 'backBtn', 'toast',
+    'tallyToggle', 'gpsLogToggle', 'gpsLogExport', 'sensorList', 'clearLine', 'clearContour', 'newField', 'backBtn', 'toast', 'updateBtn',
     'confirm', 'confirmText', 'confirmNo', 'confirmYes'
   ];
   ids.forEach((id) => { els[id] = $(id); });
@@ -2483,6 +2928,7 @@ function bind() {
   }
 
   els.startBtn.addEventListener('click', async () => {
+    armNoSleep();
     holdWake(true);
     ensureAudio();
     const permission = requestSensorPermissions();
@@ -2491,6 +2937,7 @@ function bind() {
     enterLive();
   });
   els.demoBtn.addEventListener('click', async () => {
+    armNoSleep();
     holdWake(true);
     ensureAudio();
     await bootPromise;
@@ -2571,6 +3018,12 @@ function bind() {
     saveSettings();
     paintWork();
   });
+  els.gpsLogToggle.addEventListener('change', () => {
+    state.recordGps = els.gpsLogToggle.checked;
+    saveSettings();
+  });
+  els.gpsLogExport.addEventListener('click', () => exportGpsLog());
+  els.updateBtn.addEventListener('click', acceptUpdate);
   els.clearLine.addEventListener('click', () => askConfirm('Clear the A-B line?', 'Clear', clearLine));
   els.clearContour.addEventListener('click', () => askConfirm('Clear the contour line?', 'Clear', clearContour));
   els.newField.addEventListener('click', () => askConfirm('Start a new field? This clears the line, curves, and coverage.', 'New field', newField));
@@ -2594,8 +3047,13 @@ function bind() {
     if (document.visibilityState === 'hidden') saveFieldNow();
     syncSession();
   });
+  window.addEventListener('focus', () => {
+    if (pageFocused()) holdWake(true);
+  });
+  window.addEventListener('blur', () => holdWake(false));
   document.addEventListener('pointerdown', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (!pageFocused()) return;
+    armNoSleep();
     holdWake(true);
     if (state.audio) ensureAudio();
   }, { passive: true });
@@ -2630,33 +3088,88 @@ function paintInstallHint() {
   els.installHint.textContent = 'On iPhone, open this page in Safari. Tap Share, then Add to Home Screen. When you start Guidance, allow Location and Motion & Orientation.';
 }
 
-const bootPromise = (async function boot() {
+function showUpdateReady() {
+  if (els.updateBtn) els.updateBtn.hidden = false;
+}
+
+function watchForUpdate(reg) {
+  swRegistration = reg;
+  const announce = (worker) => {
+    if (!worker) return;
+    if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateReady();
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateReady();
+    });
+  };
+  announce(reg.installing);
+  announce(reg.waiting);
+  reg.addEventListener('updatefound', () => announce(reg.installing));
+}
+
+function acceptUpdate() {
+  const reg = swRegistration;
+  const worker = reg && (reg.waiting || reg.installing);
+  if (!worker) return;
+  acceptedUpdate = true;
+  worker.postMessage({ type: 'SKIP_WAITING' });
+}
+
+const bootPromise = typeof document === 'undefined' ? Promise.resolve() : (async function boot() {
   bind();
   loadSettings();
   paintWidth();
   paintInstallHint();
   await loadField();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(watchForUpdate).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (acceptedUpdate) window.location.reload();
+    });
   }
   window.addEventListener('online', paintInstallHint);
   holdWake(true);
 })();
 
-window.fieldnav = {
-  selfTest: runSelfTest,
-  getState: () => ({
-    awake: state.awake,
-    mode: state.mode,
-    steer: state.steerView,
-    band: state.steerBand,
-    beepCount: state.beepCount,
-    heading: state.heading,
-    applying: state.applying,
-    segments: state.segments.length,
-    audio: state.audio,
-    wakeNote: state.wakeNote
-  })
+if (typeof window !== 'undefined') {
+  window.fieldnav = {
+    selfTest: runSelfTest,
+    getState: () => ({
+      awake: state.awake,
+      mode: state.mode,
+      steer: state.steerView,
+      band: state.steerBand,
+      beepCount: state.beepCount,
+      heading: state.heading,
+      applying: state.applying,
+      segments: state.segments.length,
+      audio: state.audio,
+      wakeNote: state.wakeNote
+    })
+  };
+}
+
+const fieldnavApi = {
+  computeSteer,
+  computeContourSteer,
+  closestOnPolyline,
+  lineFrame,
+  angleDelta,
+  normDeg,
+  createMotionFilter,
+  resetMotionFilter,
+  predictFilter,
+  updateFilter,
+  canMergeSegments,
+  appendSegmentList,
+  advanceTurn,
+  applySavedSettings,
+  migrateFieldRecord,
+  alignedWithLine,
+  projectAheadPoint,
+  accumulatePass,
+  fixesAgree
 };
 
-if (!runSelfTest()) console.warn('Field Nav guidance self-test failed');
+if (typeof module !== 'undefined' && module.exports) module.exports = fieldnavApi;
+
+if (typeof document !== 'undefined' && !runSelfTest()) console.warn('Field Nav guidance self-test failed');
