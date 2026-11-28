@@ -1,11 +1,11 @@
 const EARTH = 6378137;
 const FEET = 0.3048;
 const BASE_PPM = 8;
-const ZOOM_MIN = 0.12;
-const ZOOM_MAX = 3;
+const ZOOM_STEP = 1.5;
+const ZOOM_MIN = 0.12 / ZOOM_STEP ** 3;
+const ZOOM_MAX = 3 / ZOOM_STEP ** 3;
 const ZOOM_START = 0.42;
 const LOOK_AHEAD_S = 1;
-const ZOOM_STEP = 1.5;
 const AERIAL_CACHE = 'fieldnav-aerial';
 const EXTERNAL_FIX_NOISE_M = 1;
 const COURSE_MOVE_MPS = 1.3;
