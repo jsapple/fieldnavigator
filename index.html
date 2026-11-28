@@ -116,8 +116,8 @@
     <main class="mapwrap">
       <canvas id="map"></canvas>
       <div class="map-stats">
-        <p class="stat-chip" id="passChip">0 passes</p>
-        <p class="stat-chip" id="acreChip">0.0 ac</p>
+        <p class="stat-chip" id="passChip">0 rows</p>
+        <p class="stat-chip" id="acreChip">0.0 acres</p>
       </div>
       <div class="zoom">
         <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
@@ -155,6 +155,15 @@
       </section>
 
       <section>
+        <h3>External GPS</h3>
+        <label class="check">
+          <input id="externalGps" type="checkbox">
+          <span>Geode or other paired receiver</span>
+        </label>
+        <p class="fine">While moving, the nose follows the receiver’s course. The phone compass is used only when you are stopped and that course drops out. The GPS pill then shows Live, Search, or Poor from the fix, not a footage accuracy. On iPhone, turn Precise Location on, pair the receiver, and power it on before opening Field Nav.</p>
+      </section>
+
+      <section>
         <h3>On-line window <span id="deadbandRead"></span></h3>
         <input id="deadband" type="range" min="1" max="20" step="1" value="8">
       </section>
@@ -169,9 +178,12 @@
       </section>
 
       <section>
-        <h3>This device</h3>
-        <ul class="sensors" id="sensorList"></ul>
-        <p class="fine">GPS, compass, and motion pause when you leave Field Nav. Mount the phone off a steel dash if the heading wanders while you sit still.</p>
+        <h3>Aerial imagery</h3>
+        <label class="check">
+          <input id="aerialToggle" type="checkbox">
+          <span>Public aerial photos</span>
+        </label>
+        <p class="fine">Shows USDA aerial photos under the map for the ground around you. Photos save on this device after the first download. The map stays dark until a GPS fix exists.</p>
       </section>
 
       <section class="sheet-actions">

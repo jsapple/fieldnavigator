@@ -98,6 +98,40 @@ test('a full coverage list is not deleted', () => {
   assert.equal(segments[0].x2, 1);
 });
 
+test('Core Location invalid course and accuracy are dropped', () => {
+  assert.equal(nav.readLocationCourse(-1), null);
+  assert.equal(nav.readLocationCourse(90), 90);
+  assert.equal(nav.readLocationCourse(360), 0);
+  assert.equal(nav.readLocationAccuracy(-1), null);
+  assert.equal(nav.readLocationAccuracy(5), 5);
+});
+
+test('external GPS follows course while moving and compass only when stopped', () => {
+  const moving = nav.externalHeadingChoice({ course: 40, courseAge: 0.2, speed: 3, compass: 10 });
+  assert.equal(moving.source, 'GPS course');
+  assert.equal(moving.heading, 40);
+  const gap = nav.externalHeadingChoice({ course: null, courseAge: 9, speed: 3, compass: 10 });
+  assert.equal(gap.source, 'Gyro');
+  assert.equal(gap.heading, null);
+  const stopped = nav.externalHeadingChoice({ course: null, courseAge: 9, speed: 0, compass: 275 });
+  assert.equal(stopped.source, 'Compass');
+  assert.equal(stopped.heading, 275);
+  const held = nav.externalHeadingChoice({ course: 180, courseAge: 0.4, speed: 0, compass: 90 });
+  assert.equal(held.source, 'GPS course');
+  assert.equal(held.heading, 180);
+});
+
+test('GPS pill uses fix health for an external receiver and feet for the phone', () => {
+  assert.deepEqual(nav.gpsPillView({ external: true, fix: true }), { text: 'Live', tone: 'ok' });
+  assert.deepEqual(nav.gpsPillView({ external: true, fix: false }), { text: 'Search', tone: 'fair' });
+  assert.deepEqual(nav.gpsPillView({ external: true, fix: true, stale: true }), { text: 'Poor', tone: 'poor' });
+  assert.deepEqual(nav.gpsPillView({ external: true, degraded: true, fix: true }), { text: 'Poor', tone: 'poor' });
+  assert.deepEqual(nav.gpsPillView({ fix: true, acc: 4 }), { text: '± 13 ft', tone: 'ok' });
+  assert.deepEqual(nav.gpsPillView({ fix: true, acc: 9 }), { text: '± 30 ft', tone: 'fair' });
+  assert.deepEqual(nav.gpsPillView({ fix: true, acc: 20 }), { text: '± 66 ft', tone: 'poor' });
+  assert.deepEqual(nav.gpsPillView({ fix: false }), { text: 'GPS …', tone: 'poor' });
+});
+
 test('settings migration keeps the on-line window and a saved volume', () => {
   const migrated = nav.applySavedSettings({
     boomM: 500,
@@ -114,6 +148,9 @@ test('settings migration keeps the on-line window and a saved volume', () => {
   assert.equal(migrated.lookAheadS, undefined);
   assert.equal(migrated.nudgeStepM, undefined);
   assert.equal(migrated.keepAwake, undefined);
+  assert.equal(migrated.externalGps, false);
+  const external = nav.applySavedSettings({ externalGps: true });
+  assert.equal(external.externalGps, true);
   const wide = nav.applySavedSettings({ deadbandM: 20 * FEET, lookAheadS: 9, nudgeInches: 12, keepAwake: false });
   assert.ok(Math.abs(wide.deadbandM - 20 * FEET) < 1e-9);
   assert.equal(wide.lookAheadS, undefined);

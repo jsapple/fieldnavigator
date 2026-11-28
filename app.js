@@ -5,6 +5,10 @@ const ZOOM_MIN = 0.12;
 const ZOOM_MAX = 3;
 const ZOOM_START = 0.42;
 const LOOK_AHEAD_S = 1;
+const ZOOM_STEP = 1.5;
+const AERIAL_CACHE = 'fieldnav-aerial';
+const EXTERNAL_FIX_NOISE_M = 1;
+const COURSE_MOVE_MPS = 1.3;
 const BUFFER = 2048;
 const BUFFER_CENTER = BUFFER / 2;
 const COVERAGE_PPM = 4;
@@ -27,6 +31,8 @@ const state = {
   turn: null,
   mount: 0,
   deadbandM: 8 * FEET,
+  externalGps: false,
+  aerial: false,
   recordGps: false,
   tally: true,
   appliedM2: 0,
@@ -268,6 +274,29 @@ function appendSegmentList(segments, segment, limit) {
   return 'added';
 }
 
+function readLocationAccuracy(value) {
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function readLocationCourse(value) {
+  if (!Number.isFinite(value) || value < 0 || value > 360) return null;
+  return value === 360 ? 0 : value;
+}
+
+function externalHeadingChoice(input) {
+  const course = input && Number.isFinite(input.course) ? input.course : null;
+  const age = input && Number.isFinite(input.courseAge) ? input.courseAge : 99;
+  const courseFresh = course != null && age < 2.5;
+  const speed = input && Number.isFinite(input.speed) ? input.speed : 0;
+  const moving = speed >= COURSE_MOVE_MPS;
+  const compass = input && Number.isFinite(input.compass) ? input.compass : null;
+  if (moving && courseFresh) return { heading: course, source: 'GPS course' };
+  if (moving) return { heading: null, source: 'Gyro' };
+  if (!courseFresh && compass != null) return { heading: compass, source: 'Compass' };
+  if (courseFresh) return { heading: course, source: 'GPS course' };
+  return { heading: null, source: 'No heading' };
+}
+
 function fixesAgree(samples) {
   if (!samples || samples.length < 3) return false;
   const last = samples.slice(-3);
@@ -358,6 +387,8 @@ function applySavedSettings(saved) {
   }
   if (saved.tally === false) out.tally = false;
   if (Number.isFinite(saved.compassBias)) out.compassBias = clamp(saved.compassBias, -40, 40);
+  out.externalGps = saved.externalGps === true;
+  out.aerial = saved.aerial === true;
   out.recordGps = saved.recordGps === true;
   return out;
 }
@@ -450,15 +481,25 @@ function runSelfTest() {
   );
 }
 
-function formatDistance(meters) {
-  const feet = meters * 3.280839895;
-  if (feet < 30) return `${feet.toFixed(0)} ft`;
-  return `${Math.round(feet)} ft`;
-}
-
 function shownFeet(meters) {
   const feet = meters * 3.280839895;
   return feet < 30 ? Number(feet.toFixed(0)) : Math.round(feet);
+}
+
+function gpsPillView(input) {
+  const source = input || {};
+  if (source.demo) return { text: 'DEMO', tone: 'ok' };
+  if (source.external) {
+    if (source.error || source.degraded || source.stale) return { text: 'Poor', tone: 'poor' };
+    if (!source.fix) return { text: 'Search', tone: 'fair' };
+    return { text: 'Live', tone: 'ok' };
+  }
+  if (source.degraded) return { text: 'GPS poor', tone: 'poor' };
+  if (!source.fix || source.stale) return { text: source.error || 'GPS …', tone: 'poor' };
+  if (!Number.isFinite(source.acc)) return { text: '± —', tone: 'fair' };
+  const feet = shownFeet(source.acc);
+  const tone = feet <= 20 ? 'ok' : feet <= 40 ? 'fair' : 'poor';
+  return { text: `± ${feet} ft`, tone };
 }
 
 function formatSpeed(mps) {
@@ -468,8 +509,8 @@ function formatSpeed(mps) {
 
 function formatAcres(squareMeters) {
   const acres = squareMeters / 4046.8564224;
-  if (acres < 10) return `${acres.toFixed(1)} ac`;
-  return `${Math.round(acres)} ac`;
+  if (acres < 10) return `${acres.toFixed(1)} acres`;
+  return `${Math.round(acres)} acres`;
 }
 
 function boomFeet() {
@@ -515,6 +556,8 @@ function loadSettings() {
     if (next.tally === false) state.tally = false;
     if (Number.isFinite(next.compassBias)) state.compassBias = next.compassBias;
     state.biasSaved = state.compassBias;
+    state.externalGps = next.externalGps === true;
+    state.aerial = next.aerial === true;
     state.recordGps = next.recordGps;
   } catch (error) {
     // Keep defaults if storage is blocked.
@@ -531,6 +574,8 @@ function saveSettings() {
     zoom: state.zoom,
     tally: state.tally,
     compassBias: state.compassBias,
+    externalGps: state.externalGps,
+    aerial: state.aerial,
     recordGps: state.recordGps
   };
   try { localStorage.setItem('fieldnav-settings-v2', JSON.stringify(payload)); } catch (error) {}
@@ -795,7 +840,7 @@ function rebuildCoverage() {
 function maybePaint(pos) {
   if (!state.applying || !pos) return;
   if (state.gpsDegraded) return;
-  if (state.mode === 'live' && state.fix && shownFeet(state.fix.acc) > 40) return;
+  if (state.mode === 'live' && accuracyBlocksWork()) return;
   if (state.mode === 'live') {
     const speed = state.fix && state.fix.speed;
     const moving = (speed != null && speed > 0.45) || performance.now() - state.accelTs < 1500;
@@ -902,6 +947,7 @@ function headingAgreement() {
   if (!fix || fix.speed == null || fix.speed < 1.3) return null;
   if (performance.now() - fix.localTs > 2500) return null;
   const course = Number.isFinite(fix.course) ? fix.course : null;
+  if (state.externalGps) return course;
   const compassFresh = state.compass != null && performance.now() - state.compassTs < 1200;
   const compass = compassFresh ? normDeg(state.compass + state.compassBias) : null;
   if (compass != null && course != null) {
@@ -1074,7 +1120,7 @@ function sampleRow() {
   if (turningNow()) return;
   if (state.gpsDegraded) return;
   if (state.mode === 'live') {
-    if (!state.fix || shownFeet(state.fix.acc) > 40) return;
+    if (!state.fix || accuracyBlocksWork()) return;
     if (state.fix.speed != null && state.fix.speed < 0.45) return;
   }
   const pos = vehicle();
@@ -1208,8 +1254,26 @@ function turningNow() {
   return Math.abs(state.yawRate) > 8 && performance.now() - state.yawTs < 500;
 }
 
+function accuracyBlocksWork() {
+  if (state.externalGps) return false;
+  if (!state.fix || !Number.isFinite(state.fix.acc)) return true;
+  return shownFeet(state.fix.acc) > 40;
+}
+
 function updateHeadingTarget() {
   const now = performance.now();
+  if (state.externalGps) {
+    const fix = state.fix;
+    const choice = externalHeadingChoice({
+      course: fix && Number.isFinite(fix.course) ? fix.course : null,
+      courseAge: fix ? (now - fix.localTs) / 1000 : 99,
+      speed: fix && fix.speed != null ? fix.speed : 0,
+      compass: state.compass != null && now - state.compassTs < 1200 ? normDeg(state.compass + state.compassBias) : null
+    });
+    state.headingTarget = choice.heading;
+    state.headingSource = choice.source;
+    return;
+  }
   const compassFresh = state.compass != null && now - state.compassTs < 1200;
   const compass = compassFresh ? normDeg(state.compass + state.compassBias) : null;
   const fix = state.fix;
@@ -1301,6 +1365,13 @@ function smoothHeading(dt) {
   const yawFresh = performance.now() - state.yawTs < 400 && Number.isFinite(state.yawRate);
   if (sensorHeading != null && yawFresh) sensorHeading = normDeg(sensorHeading + state.yawRate * dt);
   learnCompassBias(dt);
+  if (state.externalGps && state.headingSource === 'GPS course' && state.headingTarget != null) {
+    const fixAge = state.fix ? performance.now() - state.fix.localTs : 9999;
+    if (sensorHeading == null || fixAge < 80) sensorHeading = state.headingTarget;
+    state.heading = sensorHeading;
+    applyHeadingLock(dt);
+    return;
+  }
   if (state.headingTarget == null) {
     state.heading = sensorHeading;
     state.headingSource = sensorHeading == null ? 'No heading' : (yawFresh ? 'Gyro' : 'No heading');
@@ -1453,7 +1524,9 @@ function onMotion(event) {
 
 function onFix(position) {
   const coords = position.coords;
-  const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : 30;
+  const reportedAcc = readLocationAccuracy(coords.accuracy);
+  const accuracy = reportedAcc == null ? 30 : reportedAcc;
+  const reportedCourse = readLocationCourse(coords.heading);
   state.gpsError = '';
   const timestamp = position.timestamp || Date.now();
   const now = performance.now();
@@ -1466,22 +1539,23 @@ function onFix(position) {
     kind: 'fix',
     lat: coords.latitude,
     lon: coords.longitude,
-    acc: accuracy,
+    acc: reportedAcc,
     speed: coords.speed,
-    course: Number.isFinite(coords.heading) ? coords.heading : null,
+    course: reportedCourse,
     x: local.x,
     y: local.y,
     gpsTs: timestamp
   });
-  const weak = accuracy > 45;
+  const weak = !state.externalGps && accuracy > 45;
+  const filterAcc = state.externalGps ? EXTERNAL_FIX_NOISE_M : accuracy;
   let jump = false;
   if (!interrupted && state.stable && state.fix) {
     const dist = Math.hypot(local.x - state.stable.x, local.y - state.stable.y);
     const dt = Math.max(0.2, (now - state.fix.localTs) / 1000);
-    const limit = Math.max(12, (state.fix.speed || 0) * dt * 4 + accuracy);
+    const limit = Math.max(12, (state.fix.speed || 0) * dt * 4 + filterAcc);
     if (dist > limit && dist > 8) jump = true;
   }
-  state.rawAgree.push({ x: local.x, y: local.y, acc: accuracy });
+  state.rawAgree.push({ x: local.x, y: local.y, acc: filterAcc });
   if (state.rawAgree.length > 3) state.rawAgree.shift();
   const agreed = fixesAgree(state.rawAgree);
   const recovered = !weak && !jump;
@@ -1500,8 +1574,8 @@ function onFix(position) {
     if (derived >= 0.3 && derived < 12) travel = derived;
   }
   const snap = !motionFilter.ready || interrupted || (agreed && !recovered);
-  if (snap) resetMotionFilter(motionFilter, local.x, local.y, accuracy);
-  else updateFilter(motionFilter, local.x, local.y, accuracy);
+  if (snap) resetMotionFilter(motionFilter, local.x, local.y, filterAcc);
+  else updateFilter(motionFilter, local.x, local.y, filterAcc);
   state.stable = { x: motionFilter.x, y: motionFilter.y };
   state.gpsDegraded = false;
   state.rawAgree = [];
@@ -1513,10 +1587,11 @@ function onFix(position) {
   const trailCutoff = now - 2500;
   while (gpsTrail.length && gpsTrail[0].ts < trailCutoff) gpsTrail.shift();
   if (gpsTrail.length > 12) gpsTrail.splice(0, gpsTrail.length - 12);
-  const feet = shownFeet(accuracy);
-  state.rough = feet > 40;
+  const displayAcc = state.externalGps ? reportedAcc : accuracy;
+  const feet = Number.isFinite(displayAcc) ? shownFeet(displayAcc) : null;
+  state.rough = state.externalGps ? false : feet > 40;
   const moving = (travel != null && travel > 0.45) || now - state.accelTs < 1500;
-  let course = Number.isFinite(coords.heading) ? coords.heading : null;
+  let course = reportedCourse;
   if (course == null && previous && travel != null && travel > 0.8) {
     const dx = local.x - previous.x;
     const dy = local.y - previous.y;
@@ -1529,7 +1604,7 @@ function onFix(position) {
   if (interrupted) courseSmooth = course;
   else if (course != null) courseSmooth = courseSmooth == null ? course : lerpAngle(courseSmooth, course, (travel || 0) > 2 ? 0.4 : 0.18);
   state.fix = {
-    acc: accuracy,
+    acc: displayAcc,
     speed: travel,
     course: courseSmooth,
     lat: coords.latitude,
@@ -1538,7 +1613,7 @@ function onFix(position) {
     localTs: now,
     held: !moving
   };
-  state.sensorGps = feet <= 20 ? 'good' : feet <= 40 ? 'fair' : 'poor';
+  state.sensorGps = feet == null ? 'fair' : feet <= 20 ? 'good' : feet <= 40 ? 'fair' : 'poor';
   fuseFromGps();
 }
 
@@ -1557,13 +1632,14 @@ function coastPosition(dt) {
 function markFix() {
   if (state.mode !== 'live') return vehicle();
   const now = performance.now();
-  const fresh = gpsTrail.filter((point) => now - point.ts < 2000 && shownFeet(point.acc) <= 40);
+  const fresh = gpsTrail.filter((point) => now - point.ts < 2000 && (state.externalGps || shownFeet(point.acc) <= 40));
   if (fresh.length < 2) return vehicle();
   let weightSum = 0;
   let x = 0;
   let y = 0;
   fresh.forEach((point) => {
-    const weight = 1 / Math.max(20 * FEET, point.acc);
+    const noise = state.externalGps ? EXTERNAL_FIX_NOISE_M : point.acc;
+    const weight = 1 / Math.max(20 * FEET, noise);
     weightSum += weight;
     x += point.x * weight;
     y += point.y * weight;
@@ -1984,7 +2060,7 @@ function markA() {
     state.bGeo = null;
     saveFieldSoon();
   }
-  const rough = state.mode === 'live' && state.fix && shownFeet(state.fix.acc) > 40;
+  const rough = state.mode === 'live' && accuracyBlocksWork();
   toast(rough
     ? 'A marked. GPS is wider than 40 ft, so this point may be off.'
     : 'A marked. Drive straight to set the A+ heading.');
@@ -2050,7 +2126,7 @@ function markB() {
     state.bGeo = toGeo(pos.x, pos.y);
     saveFieldSoon();
   }
-  const rough = state.mode === 'live' && state.fix && shownFeet(state.fix.acc) > 40;
+  const rough = state.mode === 'live' && accuracyBlocksWork();
   const loose = !lineReady(distance);
   if (rough) toast('B marked. GPS is wider than 40 ft, so this point may be off.');
   else if (loose) toast('B marked. The line is still short, so the heading can wander.');
@@ -2462,6 +2538,150 @@ function drawCoverage(ctx, pos, ppm) {
   ctx.restore();
 }
 
+const aerialImages = new Map();
+
+function mercatorTile(lat, lon, z) {
+  const n = 2 ** z;
+  const x = Math.floor((lon + 180) / 360 * n);
+  const latRad = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+  return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z };
+}
+
+function tileLatLon(x, y, z) {
+  const n = 2 ** z;
+  return {
+    west: x / n * 360 - 180,
+    east: (x + 1) / n * 360 - 180,
+    north: Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI,
+    south: Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 1) / n))) * 180 / Math.PI
+  };
+}
+
+function aerialLevel(lat, ppm) {
+  const metersPerPixel = 1 / Math.max(ppm, 0.25);
+  const cos = Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  return clamp(Math.round(Math.log2((156543.03392 * cos) / metersPerPixel)), 14, 17);
+}
+
+function screenToWorld(sx, sy, pos, headingDeg, ppm) {
+  const heading = headingDeg * Math.PI / 180;
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  const anchor = screenAnchor();
+  const dx = sx - anchor.cx;
+  const dy = sy - anchor.cy;
+  const a = ppm * cos;
+  const b = -ppm * sin;
+  const c = -ppm * sin;
+  const d = -ppm * cos;
+  const det = a * d - c * b;
+  return {
+    x: pos.x + (d * dx - c * dy) / det,
+    y: pos.y + (-b * dx + a * dy) / det
+  };
+}
+
+function tilesForView(pos, headingDeg, ppm) {
+  if (!state.origin || !els.map) return [];
+  const z = aerialLevel(state.origin.lat, ppm);
+  const corners = [[0, 0], [els.map.width, 0], [els.map.width, els.map.height], [0, els.map.height]];
+  const tiles = corners.map(([sx, sy]) => {
+    const world = screenToWorld(sx, sy, pos, headingDeg, ppm);
+    const geo = toGeo(world.x, world.y);
+    return mercatorTile(geo.lat, geo.lon, z);
+  });
+  let minX = Math.min(...tiles.map((tile) => tile.x));
+  let maxX = Math.max(...tiles.map((tile) => tile.x));
+  let minY = Math.min(...tiles.map((tile) => tile.y));
+  let maxY = Math.max(...tiles.map((tile) => tile.y));
+  if (maxX - minX > 4) {
+    const mid = Math.round((minX + maxX) / 2);
+    minX = mid - 2;
+    maxX = mid + 2;
+  }
+  if (maxY - minY > 4) {
+    const mid = Math.round((minY + maxY) / 2);
+    minY = mid - 2;
+    maxY = mid + 2;
+  }
+  const list = [];
+  for (let x = minX; x <= maxX; x += 1) {
+    for (let y = minY; y <= maxY; y += 1) list.push({ x, y, z });
+  }
+  return list;
+}
+
+function aerialUrl(tile) {
+  return `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${tile.z}/${tile.y}/${tile.x}`;
+}
+
+function loadAerialTile(tile) {
+  const key = `${tile.z}/${tile.x}/${tile.y}`;
+  if (aerialImages.has(key)) return;
+  aerialImages.set(key, { status: 'loading', img: null });
+  const url = aerialUrl(tile);
+  const fail = () => aerialImages.set(key, { status: 'error', img: null });
+  const finish = (blob) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(blob);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      aerialImages.set(key, { status: 'ready', img });
+      lastVisSig = '';
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      fail();
+    };
+    img.src = objectUrl;
+  };
+  const read = async () => {
+    if (typeof caches === 'undefined') {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('tile');
+      return response.blob();
+    }
+    const cache = await caches.open(AERIAL_CACHE);
+    let response = await cache.match(url);
+    if (!response) {
+      response = await fetch(url);
+      if (!response.ok) throw new Error('tile');
+      await cache.put(url, response.clone());
+    }
+    return response.blob();
+  };
+  read().then(finish).catch(fail);
+  if (aerialImages.size > 80) {
+    const drop = aerialImages.keys().next().value;
+    if (drop && drop !== key) aerialImages.delete(drop);
+  }
+}
+
+function paintAerialTile(ctx, tile, img) {
+  const bounds = tileLatLon(tile.x, tile.y, tile.z);
+  const nw = toLocal(bounds.north, bounds.west, state.origin);
+  const se = toLocal(bounds.south, bounds.east, state.origin);
+  const width = se.x - nw.x;
+  const height = nw.y - se.y;
+  if (!(width > 0) || !(height > 0)) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.translate(nw.x, nw.y);
+  ctx.scale(width / img.width, -height / img.height);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+function drawAerial(ctx, pos, headingDeg, ppm) {
+  if (!state.aerial || !state.origin) return;
+  tilesForView(pos, headingDeg, ppm).forEach((tile) => {
+    const entry = aerialImages.get(`${tile.z}/${tile.x}/${tile.y}`);
+    if (!entry) loadAerialTile(tile);
+    else if (entry.status === 'ready' && entry.img) paintAerialTile(ctx, tile, entry.img);
+  });
+}
+
 function draw() {
   const canvas = els.map;
   const ctx = els.ctx;
@@ -2481,6 +2701,7 @@ function draw() {
   const heading = currentHeading();
   const headingDeg = heading == null ? 0 : heading;
   const ppm = applyWorldTransform(headingDeg, pos);
+  drawAerial(ctx, pos, headingDeg, ppm);
   recenterCoverage(pos);
   drawCoverage(ctx, pos, ppm);
   drawGrid(ctx, pos, ppm);
@@ -2588,7 +2809,6 @@ function updateReadout(guide) {
   paintStatus(guide);
   paintToggles();
   paintWork();
-  if (els.sheet.open) renderSensors();
 }
 
 function formatUsaCoord(value) {
@@ -2603,23 +2823,23 @@ function fillGpsCard() {
   setText(els.gpsLon, live ? formatUsaCoord(fix.lon) : '—');
 }
 
+function gpsQuiet() {
+  return !state.lastRawFixTs || performance.now() - state.lastRawFixTs > 8000;
+}
+
 function paintGps() {
   const pill = els.gpsPill;
-  pill.className = 'pill';
-  if (state.mode === 'demo') {
-    pill.classList.add('ok');
-    setText(pill, 'DEMO');
-  } else if (state.gpsDegraded) {
-    setText(pill, 'GPS poor');
-    pill.classList.add('poor');
-  } else if (!state.fix || (state.lastRawFixTs ? (performance.now() - state.lastRawFixTs) > 8000 : true)) {
-    setText(pill, state.gpsError || 'GPS …');
-    pill.classList.add('poor');
-  } else {
-    const feet = shownFeet(state.fix.acc);
-    setText(pill, `± ${feet} ft`);
-    pill.classList.add(feet <= 20 ? 'ok' : feet <= 40 ? 'fair' : 'poor');
-  }
+  const view = gpsPillView({
+    demo: state.mode === 'demo',
+    external: state.externalGps,
+    degraded: state.gpsDegraded,
+    stale: state.mode !== 'demo' && gpsQuiet(),
+    fix: !!state.fix,
+    error: state.gpsError,
+    acc: state.fix ? state.fix.acc : null
+  });
+  pill.className = `pill ${view.tone}`;
+  setText(pill, view.text);
   if (els.gpsCard && els.gpsCard.open) fillGpsCard();
 }
 
@@ -2734,7 +2954,7 @@ function commitOffset() {
 
 function paintWork() {
   const count = Object.keys(state.passes).length;
-  setText(els.passChip, `${count} ${count === 1 ? 'pass' : 'passes'}`);
+  setText(els.passChip, `${count} ${count === 1 ? 'row' : 'rows'}`);
   setText(els.acreChip, formatAcres(state.appliedM2));
   els.passChip.hidden = !state.tally;
   els.acreChip.hidden = !state.tally;
@@ -2772,48 +2992,10 @@ function syncSheet() {
   setText(els.volumeRead, `${els.volume.value}%`);
   els.tallyToggle.checked = state.tally;
   if (els.gpsLogToggle) els.gpsLogToggle.checked = state.recordGps;
+  if (els.externalGps) els.externalGps.checked = state.externalGps;
+  if (els.aerialToggle) els.aerialToggle.checked = state.aerial;
   paintMount();
   paintPass();
-  renderSensors();
-}
-
-function powerLabel() {
-  if (!pageFocused()) return 'Resting in the background';
-  if (state.awake) return 'Awake while this app is open';
-  return state.wakeNote || 'Waiting for a tap';
-}
-
-function renderSensors() {
-  const gps = state.mode === 'demo'
-    ? 'Not used in the preview'
-    : state.gpsDegraded
-      ? 'GPS poor'
-      : state.gpsError
-      || (state.sensorGps === 'searching' ? 'Searching' : '')
-      || (state.fix ? `± ${formatDistance(state.fix.acc)}${state.fix.held ? ' · holding still' : ''}` : 'Waiting');
-  const compass = state.mode === 'demo'
-    ? 'Not used in the preview'
-    : state.sensorCompass === 'live' ? 'Live' : state.sensorCompass;
-  const motion = state.mode === 'demo'
-    ? 'Not used in the preview'
-    : state.sensorMotion === 'live' ? 'Live' : state.sensorMotion;
-  const rows = [
-    ['GPS', gps || 'Waiting'],
-    ['Compass', compass],
-    ['Motion', motion],
-    ['Heading', state.headingSource],
-    ['Screen', powerLabel()]
-  ];
-  els.sensorList.replaceChildren(...rows.map(([name, value]) => {
-    const item = document.createElement('li');
-    const label = document.createElement('span');
-    const detail = document.createElement('b');
-    label.textContent = name;
-    detail.textContent = value;
-    item.append(label, detail);
-    return item;
-  }));
-  paintWake();
 }
 
 function paintStatic() {
@@ -2842,6 +3024,9 @@ function visibleSignature(guide) {
     state.gaps.length,
     state.nudgeM.toFixed(3),
     state.gpsDegraded ? 1 : 0,
+    state.externalGps ? 1 : 0,
+    state.aerial ? 1 : 0,
+    gpsQuiet() ? 'stale' : 'fresh',
     fix ? shownFeet(fix.acc) : '',
     fix && fix.speed != null ? fix.speed.toFixed(2) : '',
     state.boomM.toFixed(3),
@@ -2915,8 +3100,8 @@ function bind() {
     'headRead', 'lightbar', 'markA', 'markB', 'applyBtn',
     'contourBtn', 'dockPassMinus', 'dockPassAuto', 'dockPassMode', 'dockPassPlus',
     'boomChip', 'boomNum', 'offsetBtn', 'offsetPad', 'offsetEntry', 'offsetCancel', 'offsetDone', 'passChip', 'acreChip', 'map', 'rose', 'zoomIn', 'zoomOut', 'sheet', 'closeSheet',
-    'deadband', 'deadbandRead', 'volume', 'volumeRead',
-    'tallyToggle', 'gpsLogToggle', 'gpsLogExport', 'sensorList', 'clearLine', 'clearContour', 'newField', 'backBtn', 'toast', 'updateBtn',
+    'deadband', 'deadbandRead', 'externalGps', 'aerialToggle', 'volume', 'volumeRead',
+    'tallyToggle', 'gpsLogToggle', 'gpsLogExport', 'clearLine', 'clearContour', 'newField', 'backBtn', 'toast', 'updateBtn',
     'confirm', 'confirmText', 'confirmNo', 'confirmYes'
   ];
   ids.forEach((id) => { els[id] = $(id); });
@@ -2984,11 +3169,11 @@ function bind() {
   els.dockPassPlus.addEventListener('click', () => shiftPass(1));
   els.dockPassAuto.addEventListener('click', setPassAuto);
   els.zoomIn.addEventListener('click', () => {
-    state.zoom = clamp(state.zoom * 1.2, ZOOM_MIN, ZOOM_MAX);
+    state.zoom = clamp(state.zoom * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
     saveSettings();
   });
   els.zoomOut.addEventListener('click', () => {
-    state.zoom = clamp(state.zoom / 1.2, ZOOM_MIN, ZOOM_MAX);
+    state.zoom = clamp(state.zoom / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
     saveSettings();
   });
   document.querySelectorAll('[data-mount]').forEach((button) => {
@@ -3001,6 +3186,11 @@ function bind() {
       paintMount();
       if (state.compassRaw != null) noteCompass(state.compassRaw, null, 'event');
     });
+  });
+  els.externalGps.addEventListener('change', () => {
+    state.externalGps = els.externalGps.checked;
+    saveSettings();
+    updateHeadingTarget();
   });
   els.deadband.addEventListener('input', () => {
     state.deadbandM = clamp(Number(els.deadband.value), 1, 20) * FEET;
@@ -3017,6 +3207,11 @@ function bind() {
     state.tally = els.tallyToggle.checked;
     saveSettings();
     paintWork();
+  });
+  els.aerialToggle.addEventListener('change', () => {
+    state.aerial = els.aerialToggle.checked;
+    saveSettings();
+    lastVisSig = '';
   });
   els.gpsLogToggle.addEventListener('change', () => {
     state.recordGps = els.gpsLogToggle.checked;
@@ -3167,7 +3362,11 @@ const fieldnavApi = {
   alignedWithLine,
   projectAheadPoint,
   accumulatePass,
-  fixesAgree
+  fixesAgree,
+  readLocationAccuracy,
+  readLocationCourse,
+  externalHeadingChoice,
+  gpsPillView
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = fieldnavApi;

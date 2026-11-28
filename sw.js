@@ -87,6 +87,7 @@ async function networkFirst(request) {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   if (shellName(event.request)) {
     event.respondWith(staleWhileRevalidate(event));
     return;
