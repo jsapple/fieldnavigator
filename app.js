@@ -2280,14 +2280,14 @@ function pixelsPerMeter() {
   return BASE_PPM * state.zoom * (els.map.width / Math.max(1, els.map.getBoundingClientRect().width));
 }
 
-function applyWorldTransform(headingDeg, pos) {
+function applyWorldTransform(headingDeg, pos, ctx) {
   const ppm = pixelsPerMeter();
   const heading = headingDeg * Math.PI / 180;
   const cos = Math.cos(heading);
   const sin = Math.sin(heading);
   const anchor = screenAnchor();
-  const ctx = els.ctx;
-  ctx.setTransform(
+  const target = ctx || els.ctx;
+  target.setTransform(
     ppm * cos, -ppm * sin,
     -ppm * sin, -ppm * cos,
     anchor.cx - pos.x * ppm * cos + pos.y * ppm * sin,
@@ -2539,6 +2539,9 @@ function drawCoverage(ctx, pos, ppm) {
 }
 
 const aerialImages = new Map();
+let aerialEpoch = 0;
+let mapFrame = null;
+let mapFrameCtx = null;
 
 function mercatorTile(lat, lon, z) {
   const n = 2 ** z;
@@ -2561,7 +2564,7 @@ function tileLatLon(x, y, z) {
 function aerialLevel(lat, ppm) {
   const metersPerPixel = 1 / Math.max(ppm, 0.25);
   const cos = Math.max(0.2, Math.cos(lat * Math.PI / 180));
-  return clamp(Math.round(Math.log2((156543.03392 * cos) / metersPerPixel)), 14, 17);
+  return clamp(Math.round(Math.log2((156543.03392 * cos) / metersPerPixel)), 14, 16);
 }
 
 function screenToWorld(sx, sy, pos, headingDeg, ppm) {
@@ -2616,42 +2619,65 @@ function aerialUrl(tile) {
   return `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${tile.z}/${tile.y}/${tile.x}`;
 }
 
-function loadAerialTile(tile) {
-  const key = `${tile.z}/${tile.x}/${tile.y}`;
-  if (aerialImages.has(key)) return;
-  aerialImages.set(key, { status: 'loading', img: null });
-  const url = aerialUrl(tile);
-  const fail = () => aerialImages.set(key, { status: 'error', img: null });
-  const finish = (blob) => {
+function imageFromBlob(blob) {
+  return new Promise((resolve, reject) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(blob);
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      aerialImages.set(key, { status: 'ready', img });
-      lastVisSig = '';
+      resolve(img);
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      fail();
+      reject(new Error('tile'));
     };
     img.src = objectUrl;
-  };
-  const read = async () => {
-    if (typeof caches === 'undefined') {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('tile');
-      return response.blob();
-    }
-    const cache = await caches.open(AERIAL_CACHE);
-    let response = await cache.match(url);
-    if (!response) {
-      response = await fetch(url);
-      if (!response.ok) throw new Error('tile');
-      await cache.put(url, response.clone());
-    }
+  });
+}
+
+function imageFromUrl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('tile'));
+    img.src = url;
+  });
+}
+
+async function readAerialBlob(url) {
+  if (typeof caches === 'undefined') {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('tile');
     return response.blob();
+  }
+  const cache = await caches.open(AERIAL_CACHE);
+  const cached = await cache.match(url);
+  if (cached && cached.ok) return cached.blob();
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('tile');
+  try { await cache.put(url, response.clone()); } catch (error) {}
+  return response.blob();
+}
+
+function loadAerialTile(tile) {
+  const key = `${tile.z}/${tile.x}/${tile.y}`;
+  const existing = aerialImages.get(key);
+  if (existing && (existing.status === 'loading' || existing.status === 'ready')) return;
+  if (existing && existing.status === 'error' && existing.retryAt > Date.now()) return;
+  const attempts = existing && existing.attempts ? existing.attempts : 0;
+  aerialImages.set(key, { status: 'loading', img: null, attempts, retryAt: 0 });
+  const url = aerialUrl(tile);
+  const fail = () => {
+    const wait = Math.min(30000, 2000 * (2 ** Math.min(attempts, 4)));
+    aerialImages.set(key, { status: 'error', img: null, attempts: attempts + 1, retryAt: Date.now() + wait });
   };
-  read().then(finish).catch(fail);
+  const ready = (img) => {
+    aerialImages.set(key, { status: 'ready', img, attempts: 0, retryAt: 0 });
+    aerialEpoch += 1;
+  };
+  readAerialBlob(url).then(imageFromBlob).then(ready).catch(() => {
+    imageFromUrl(url).then(ready).catch(fail);
+  });
   if (aerialImages.size > 80) {
     const drop = aerialImages.keys().next().value;
     if (drop && drop !== key) aerialImages.delete(drop);
@@ -2675,16 +2701,35 @@ function paintAerialTile(ctx, tile, img) {
 
 function drawAerial(ctx, pos, headingDeg, ppm) {
   if (!state.aerial || !state.origin) return;
+  const now = Date.now();
   tilesForView(pos, headingDeg, ppm).forEach((tile) => {
     const entry = aerialImages.get(`${tile.z}/${tile.x}/${tile.y}`);
-    if (!entry) loadAerialTile(tile);
+    if (!entry || (entry.status === 'error' && entry.retryAt <= now)) loadAerialTile(tile);
     else if (entry.status === 'ready' && entry.img) paintAerialTile(ctx, tile, entry.img);
   });
 }
 
+function frameContext() {
+  const canvas = els.map;
+  if (!mapFrame || mapFrame.width !== canvas.width || mapFrame.height !== canvas.height) {
+    mapFrame = document.createElement('canvas');
+    mapFrame.width = canvas.width;
+    mapFrame.height = canvas.height;
+    mapFrameCtx = mapFrame.getContext('2d', { alpha: false });
+  }
+  return mapFrameCtx || els.ctx;
+}
+
+function presentMap(ctx) {
+  if (ctx !== els.ctx && mapFrame) {
+    els.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    els.ctx.drawImage(mapFrame, 0, 0);
+  }
+}
+
 function draw() {
   const canvas = els.map;
-  const ctx = els.ctx;
+  const ctx = frameContext();
   const width = canvas.width;
   const height = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2696,11 +2741,12 @@ function draw() {
     ctx.font = `${16 * Math.min(window.devicePixelRatio || 1, 2)}px Segoe UI, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText('Waiting for a satellite fix', width / 2, height / 2);
+    presentMap(ctx);
     return;
   }
   const heading = currentHeading();
   const headingDeg = heading == null ? 0 : heading;
-  const ppm = applyWorldTransform(headingDeg, pos);
+  const ppm = applyWorldTransform(headingDeg, pos, ctx);
   drawAerial(ctx, pos, headingDeg, ppm);
   recenterCoverage(pos);
   drawCoverage(ctx, pos, ppm);
@@ -2733,6 +2779,7 @@ function draw() {
   ctx.strokeStyle = '#3a2a08';
   ctx.stroke();
   if (els.rose) els.rose.style.setProperty('--deg', `${-headingDeg}deg`);
+  presentMap(ctx);
 }
 
 function paintLightbar(guide) {
@@ -3026,6 +3073,7 @@ function visibleSignature(guide) {
     state.gpsDegraded ? 1 : 0,
     state.externalGps ? 1 : 0,
     state.aerial ? 1 : 0,
+    aerialEpoch,
     gpsQuiet() ? 'stale' : 'fresh',
     fix ? shownFeet(fix.acc) : '',
     fix && fix.speed != null ? fix.speed.toFixed(2) : '',
@@ -3366,7 +3414,8 @@ const fieldnavApi = {
   readLocationAccuracy,
   readLocationCourse,
   externalHeadingChoice,
-  gpsPillView
+  gpsPillView,
+  aerialLevel
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = fieldnavApi;

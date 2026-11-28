@@ -121,6 +121,13 @@ test('external GPS follows course while moving and compass only when stopped', (
   assert.equal(held.heading, 180);
 });
 
+test('aerial photos stay within the published USGS zoom', () => {
+  assert.ok(nav.aerialLevel(41, 20) <= 16);
+  assert.ok(nav.aerialLevel(41, 20) >= 14);
+  assert.ok(nav.aerialLevel(41, 0.3) <= 16);
+  assert.ok(nav.aerialLevel(41, 0.3) >= 14);
+});
+
 test('GPS pill uses fix health for an external receiver and feet for the phone', () => {
   assert.deepEqual(nav.gpsPillView({ external: true, fix: true }), { text: 'Live', tone: 'ok' });
   assert.deepEqual(nav.gpsPillView({ external: true, fix: false }), { text: 'Search', tone: 'fair' });
