@@ -818,16 +818,19 @@ function strokeSegment(x1, y1, x2, y2, widthM) {
   const end = bufferPoint(x2, y2);
   const inside = (point) => point.x > -80 && point.y > -80 && point.x < BUFFER + 80 && point.y < BUFFER + 80;
   if (!inside(start) && !inside(end)) return;
-  const width = Number.isFinite(widthM) ? widthM : state.boomM;
+  const width = Math.max(1, (Number.isFinite(widthM) ? widthM : state.boomM) * COVERAGE_PPM);
   const ctx = coverage.ctx;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1, width * COVERAGE_PPM);
-  ctx.strokeStyle = 'rgba(47, 148, 58, 0.92)';
   ctx.globalCompositeOperation = 'source-over';
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
   ctx.lineTo(end.x, end.y);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.lineWidth = width + COVERAGE_PPM * 0.9;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(47, 148, 58, 0.92)';
+  ctx.lineWidth = width;
   ctx.stroke();
 }
 
@@ -2349,6 +2352,15 @@ function offsetPolyline(points, distance) {
   });
 }
 
+function strokeWithShade(ctx, ppm, color, widthPx) {
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.lineWidth = (widthPx + 2.2) / ppm;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = widthPx / ppm;
+  ctx.stroke();
+}
+
 function drawPolyline(ctx, ppm, path, active) {
   if (path.length < 2) return;
   ctx.beginPath();
@@ -2356,9 +2368,7 @@ function drawPolyline(ctx, ppm, path, active) {
     if (index) ctx.lineTo(point.x, point.y);
     else ctx.moveTo(point.x, point.y);
   });
-  ctx.strokeStyle = active ? 'rgba(194, 59, 85, 0.96)' : 'rgba(61, 126, 224, 0.55)';
-  ctx.lineWidth = (active ? 2.5 : 1.2) / ppm;
-  ctx.stroke();
+  strokeWithShade(ctx, ppm, active ? 'rgba(194, 59, 85, 0.96)' : 'rgba(61, 126, 224, 0.55)', active ? 2.5 : 1.2);
 }
 
 function extendPath(points, distance) {
@@ -2384,9 +2394,7 @@ function drawFaintLine(ctx, ppm, a, b) {
   ctx.beginPath();
   ctx.moveTo(a.x - frame.ux * 4000, a.y - frame.uy * 4000);
   ctx.lineTo(a.x + frame.ux * 4000, a.y + frame.uy * 4000);
-  ctx.strokeStyle = 'rgba(232, 228, 222, 0.55)';
-  ctx.lineWidth = 1.2 / ppm;
-  ctx.stroke();
+  strokeWithShade(ctx, ppm, 'rgba(232, 228, 222, 0.55)', 1.2);
 }
 
 function drawContour(ctx, ppm, guide, points) {
@@ -2423,9 +2431,7 @@ function drawSwaths(ctx, pos, ppm, guide) {
     ctx.beginPath();
     ctx.moveTo(px - frame.ux * 4000, py - frame.uy * 4000);
     ctx.lineTo(px + frame.ux * 4000, py + frame.uy * 4000);
-    ctx.strokeStyle = swathColor(offset, pass);
-    ctx.lineWidth = (offset === 0 ? 2.5 : 1.2) / ppm;
-    ctx.stroke();
+    strokeWithShade(ctx, ppm, swathColor(offset, pass), offset === 0 ? 2.5 : 1.2);
   }
 }
 
@@ -2684,17 +2690,18 @@ function loadAerialTile(tile) {
   }
 }
 
-function paintAerialTile(ctx, tile, img) {
+function paintAerialTile(ctx, tile, img, ppm) {
   const bounds = tileLatLon(tile.x, tile.y, tile.z);
   const nw = toLocal(bounds.north, bounds.west, state.origin);
   const se = toLocal(bounds.south, bounds.east, state.origin);
   const width = se.x - nw.x;
   const height = nw.y - se.y;
-  if (!(width > 0) || !(height > 0)) return;
+  if (!(width > 0) || !(height > 0) || !img.width || !img.height) return;
+  const bleed = 2 / Math.max(ppm, 0.01);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.translate(nw.x, nw.y);
-  ctx.scale(width / img.width, -height / img.height);
+  ctx.translate(nw.x - bleed, nw.y + bleed);
+  ctx.scale((width + bleed * 2) / img.width, -(height + bleed * 2) / img.height);
   ctx.drawImage(img, 0, 0);
   ctx.restore();
 }
@@ -2705,7 +2712,7 @@ function drawAerial(ctx, pos, headingDeg, ppm) {
   tilesForView(pos, headingDeg, ppm).forEach((tile) => {
     const entry = aerialImages.get(`${tile.z}/${tile.x}/${tile.y}`);
     if (!entry || (entry.status === 'error' && entry.retryAt <= now)) loadAerialTile(tile);
-    else if (entry.status === 'ready' && entry.img) paintAerialTile(ctx, tile, entry.img);
+    else if (entry.status === 'ready' && entry.img) paintAerialTile(ctx, tile, entry.img, ppm);
   });
 }
 
@@ -3147,7 +3154,7 @@ function bind() {
     'gpsPill', 'gpsCard', 'gpsLat', 'gpsLon', 'gpsClose', 'compassBtn', 'steerDir', 'speedRead',
     'headRead', 'lightbar', 'markA', 'markB', 'applyBtn',
     'contourBtn', 'dockPassMinus', 'dockPassAuto', 'dockPassMode', 'dockPassPlus',
-    'boomChip', 'boomNum', 'offsetBtn', 'offsetPad', 'offsetEntry', 'offsetCancel', 'offsetDone', 'passChip', 'acreChip', 'map', 'rose', 'zoomIn', 'zoomOut', 'sheet', 'closeSheet',
+    'boomChip', 'boomNum', 'offsetBtn', 'offsetPad', 'offsetEntry', 'offsetCancel', 'offsetDone', 'passChip', 'acreChip', 'map', 'rose', 'sheet', 'closeSheet',
     'deadband', 'deadbandRead', 'externalGps', 'aerialToggle', 'volume', 'volumeRead',
     'tallyToggle', 'gpsLogToggle', 'gpsLogExport', 'clearLine', 'clearContour', 'newField', 'backBtn', 'toast', 'updateBtn',
     'confirm', 'confirmText', 'confirmNo', 'confirmYes'
@@ -3216,13 +3223,55 @@ function bind() {
   els.dockPassMinus.addEventListener('click', () => shiftPass(-1));
   els.dockPassPlus.addEventListener('click', () => shiftPass(1));
   els.dockPassAuto.addEventListener('click', setPassAuto);
-  els.zoomIn.addEventListener('click', () => {
-    state.zoom = clamp(state.zoom * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
-    saveSettings();
+  const pinchPoints = new Map();
+  let pinchDistance = 0;
+  let pinchZoom = state.zoom;
+  let pinchChanged = false;
+  const pinchSpread = () => {
+    const points = [...pinchPoints.values()];
+    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+  };
+  els.map.addEventListener('pointerdown', (event) => {
+    pinchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { els.map.setPointerCapture(event.pointerId); } catch (error) {}
+    if (pinchPoints.size === 2) {
+      pinchDistance = pinchSpread();
+      pinchZoom = state.zoom;
+      pinchChanged = false;
+    }
   });
-  els.zoomOut.addEventListener('click', () => {
-    state.zoom = clamp(state.zoom / ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
+  els.map.addEventListener('pointermove', (event) => {
+    if (!pinchPoints.has(event.pointerId)) return;
+    pinchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinchPoints.size < 2 || !(pinchDistance > 0)) return;
+    const next = clamp(pinchZoom * pinchSpread() / pinchDistance, ZOOM_MIN, ZOOM_MAX);
+    if (next === state.zoom) return;
+    state.zoom = next;
+    pinchChanged = true;
+  });
+  const endPinch = (event) => {
+    if (!pinchPoints.has(event.pointerId)) return;
+    pinchPoints.delete(event.pointerId);
+    if (pinchPoints.size >= 2) {
+      pinchDistance = pinchSpread();
+      pinchZoom = state.zoom;
+      return;
+    }
+    if (pinchChanged) saveSettings();
+    pinchChanged = false;
+    pinchDistance = 0;
+  };
+  els.map.addEventListener('pointerup', endPinch);
+  els.map.addEventListener('pointercancel', endPinch);
+  els.map.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const next = clamp(state.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08), ZOOM_MIN, ZOOM_MAX);
+    if (next === state.zoom) return;
+    state.zoom = next;
     saveSettings();
+  }, { passive: false });
+  ['gesturestart', 'gesturechange'].forEach((type) => {
+    els.map.addEventListener(type, (event) => event.preventDefault());
   });
   document.querySelectorAll('[data-mount]').forEach((button) => {
     button.addEventListener('click', () => {

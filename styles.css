@@ -126,7 +126,7 @@ h1 {
   box-shadow: 0 0 8px var(--lime);
 }
 
-.btn, .dock-btn, .seg button, .stepper button, .zoom button, .icon-btn {
+.btn, .dock-btn, .seg button, .stepper button, .icon-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 12px;
@@ -381,7 +381,7 @@ canvas { width: 100%; height: 100%; display: block; }
   margin: 0;
   padding: 5px 8px;
   border-radius: 999px;
-  background: transparent;
+  background: rgba(8, 12, 8, 0.4);
   border: 1px solid #3c4a38;
   color: var(--paper);
   font-size: 0.975rem;
@@ -445,27 +445,6 @@ canvas { width: 100%; height: 100%; display: block; }
 
 #rose .north { fill: var(--north); }
 
-.zoom {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.zoom button {
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  font-size: 1.4rem;
-  background: transparent;
-  border: 1px solid #3c4a38;
-  color: var(--paper);
-}
-
-
 .dock {
   grid-area: dock;
   display: grid;
@@ -494,7 +473,8 @@ canvas { width: 100%; height: 100%; display: block; }
 }
 
 .dock-step {
-  min-height: 52px;
+  height: 26px;
+  min-height: 26px;
   padding: 0;
   font-size: 1.35rem;
   font-weight: 700;
@@ -505,7 +485,8 @@ canvas { width: 100%; height: 100%; display: block; }
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
+  height: 26px;
+  min-height: 26px;
   line-height: 1;
   padding: 0 8px;
 }
