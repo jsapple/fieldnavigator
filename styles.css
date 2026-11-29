@@ -16,12 +16,15 @@
   --right: #ff4a3c;
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
-  font-family: "Arial Narrow", "Franklin Gothic Medium", "Segoe UI", sans-serif;
+  font-family: "Arial Narrow", "Franklin Gothic Medium", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
 
 html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   margin: 0;
   height: 100%;
   height: 100dvh;
@@ -30,9 +33,20 @@ html, body {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button, input { font: inherit; color: inherit; }
+
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
 button { cursor: pointer; }
 
@@ -361,7 +375,7 @@ body[data-steer="right"] .cluster { box-shadow: inset -4px 0 0 var(--right); }
   touch-action: none;
 }
 
-canvas { width: 100%; height: 100%; display: block; }
+canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 
 .map-stats {
   position: absolute;
@@ -817,6 +831,42 @@ input[type="range"] { width: 100%; accent-color: var(--leaf); }
     display: contents;
     border-right: 0;
     overflow: visible;
+  }
+}
+
+@media (any-pointer: coarse) {
+  body {
+    display: block;
+    background: var(--bg);
+  }
+
+  #splash,
+  #cab.app {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (any-pointer: coarse) and (orientation: landscape) and (min-width: 700px) {
+  #cab.app {
+    grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "side map";
+  }
+
+  #cab.app .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    border-right: 1px solid var(--line);
   }
 }
 

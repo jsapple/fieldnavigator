@@ -1,10 +1,8 @@
 const EARTH = 6378137;
 const FEET = 0.3048;
 const BASE_PPM = 8;
-const ZOOM_STEP = 1.5;
-const ZOOM_MIN = 0.12 / ZOOM_STEP ** 3;
-const ZOOM_MAX = 3 / ZOOM_STEP ** 3;
 const ZOOM_START = 0.42;
+const PASS_SPAN = 10;
 const LOOK_AHEAD_S = 1;
 const AERIAL_CACHE = 'fieldnav-aerial';
 const EXTERNAL_FIX_NOISE_M = 1;
@@ -313,8 +311,11 @@ function alignedWithLine(headingDeg, frame) {
 }
 
 function accumulatePass(travel, pass, dist, aligned) {
-  if (!aligned || !(dist > 0) || pass == null) return false;
-  const key = String(pass);
+  const key = pass == null || !Number.isFinite(pass) ? null : String(pass);
+  Object.keys(travel).forEach((other) => {
+    if (other !== key && travel[other] < 15) delete travel[other];
+  });
+  if (key == null || !aligned || !(dist > 0)) return false;
   travel[key] = (travel[key] || 0) + dist;
   return travel[key] >= 15;
 }
@@ -381,9 +382,8 @@ function applySavedSettings(saved) {
   if (Number.isFinite(saved.volume)) out.volume = clamp(saved.volume, 0, 1);
   if (saved.mount === 0 || saved.mount === 90 || saved.mount === 270) out.mount = saved.mount;
   if (Number.isFinite(saved.deadbandM)) out.deadbandM = clamp(saved.deadbandM / FEET, 1, 20) * FEET;
-  if (Number.isFinite(saved.zoom)) {
-    const zoom = Math.abs(saved.zoom - 0.78) < 0.02 ? ZOOM_START : saved.zoom;
-    out.zoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+  if (Number.isFinite(saved.zoom) && saved.zoom > 0) {
+    out.zoom = Math.abs(saved.zoom - 0.78) < 0.02 ? ZOOM_START : saved.zoom;
   }
   if (saved.tally === false) out.tally = false;
   if (Number.isFinite(saved.compassBias)) out.compassBias = clamp(saved.compassBias, -40, 40);
@@ -455,7 +455,7 @@ function computeSteer(veh, headingDeg, a, b, boomM, nudgeM, passLock) {
   const frame = lineFrame(a, b);
   if (!frame || !veh || headingDeg == null || !Number.isFinite(headingDeg)) return null;
   const signedLeft = (veh.x - a.x) * frame.lx + (veh.y - a.y) * frame.ly;
-  const nearest = passLock == null ? Math.round((signedLeft - nudgeM) / boomM) : passLock;
+  const nearest = clamp(passLock == null ? Math.round((signedLeft - nudgeM) / boomM) : passLock, -PASS_SPAN, PASS_SPAN);
   const lineOffset = nearest * boomM + nudgeM;
   const px = a.x + frame.lx * lineOffset;
   const py = a.y + frame.ly * lineOffset;
@@ -877,9 +877,18 @@ function maybePaint(pos) {
   } else {
     strokeSegment(segment.x1, segment.y1, segment.x2, segment.y2, segment.w);
   }
-  const here = guidanceFrom(pos, currentHeading());
-  if (here && accumulatePass(state.passTravel, here.pass, dist, alignedWithLine(currentHeading(), here.frame))) {
-    state.passes[here.pass] = 1;
+  const counted = rowGuidance(pos, currentHeading());
+  let along = 0;
+  let onRow = false;
+  if (counted && counted.frame) {
+    const movedX = pos.x - state.lastPaint.x;
+    const movedY = pos.y - state.lastPaint.y;
+    along = Math.abs(movedX * counted.frame.ux + movedY * counted.frame.uy);
+    const across = Math.abs(movedX * counted.frame.lx + movedY * counted.frame.ly);
+    onRow = along > 0 && along >= across && alignedWithLine(currentHeading(), counted.frame);
+  }
+  if (accumulatePass(state.passTravel, counted && counted.pass, along, onRow)) {
+    state.passes[counted.pass] = 1;
   }
   state.lastPaint = { x: pos.x, y: pos.y };
   saveFieldSoon();
@@ -1089,7 +1098,7 @@ function closestOnPolyline(points, veh) {
 function computeContourSteer(veh, headingDeg, points, boomM, nudgeM, passLock) {
   const hit = closestOnPolyline(points, veh);
   if (!hit || headingDeg == null || !Number.isFinite(headingDeg)) return null;
-  const nearest = passLock == null ? Math.round((hit.signedLeft - nudgeM) / boomM) : passLock;
+  const nearest = clamp(passLock == null ? Math.round((hit.signedLeft - nudgeM) / boomM) : passLock, -PASS_SPAN, PASS_SPAN);
   const lineOffset = nearest * boomM + nudgeM;
   const heading = headingDeg * Math.PI / 180;
   const rightX = Math.cos(heading);
@@ -1106,6 +1115,16 @@ function guidanceFrom(pos, heading) {
   const pair = abPair();
   if (!pair) return null;
   return computeSteer(pos, heading, pair.a, pair.b, state.boomM, state.nudgeM, state.passLock);
+}
+
+function rowGuidance(pos, heading) {
+  if (!pos || heading == null) return null;
+  const curve = activeCurve();
+  if (curve) return computeContourSteer(pos, heading, curve, state.boomM, state.nudgeM, null);
+  if (state.guide !== 'ab') return null;
+  const pair = abPair();
+  if (!pair) return null;
+  return computeSteer(pos, heading, pair.a, pair.b, state.boomM, state.nudgeM, null);
 }
 
 function guidanceNow() {
@@ -1205,7 +1224,7 @@ function watchTurn() {
   const guide = guidanceFrom(vehicle(), heading);
   const base = state.passLock == null && guide ? guide.pass : (state.passLock || 0);
   if (state.guide === 'next' && state.rowPoints.length >= 2) finishRow(step.finished.right ? -1 : 1);
-  else state.passLock = base + (step.finished.right ? -1 : 1) * step.finished.sign;
+  else state.passLock = clamp(base + (step.finished.right ? -1 : 1) * step.finished.sign, -PASS_SPAN, PASS_SPAN);
   paintPass();
 }
 
@@ -1213,7 +1232,7 @@ function stepDemo(dt) {
   const previousX = demo.x;
   const previousY = demo.y;
   demo.y += demo.speed * dt;
-  demo.x = 2.6 * Math.sin(demo.y / 24);
+  demo.x = Math.sin(demo.y / 24) * state.boomM * 0.28;
   const dx = demo.x - previousX;
   const dy = demo.y - previousY;
   if (dx || dy) {
@@ -2279,6 +2298,12 @@ function screenAnchor() {
   return { cx: els.map.width / 2, cy: els.map.height * 0.64 };
 }
 
+function setZoom(next) {
+  if (!Number.isFinite(next) || next <= 0) return false;
+  state.zoom = next;
+  return true;
+}
+
 function pixelsPerMeter() {
   return BASE_PPM * state.zoom * (els.map.width / Math.max(1, els.map.getBoundingClientRect().width));
 }
@@ -2383,9 +2408,8 @@ function extendPath(points, distance) {
   ];
 }
 
-function visiblePassCount(ppm) {
-  const reach = Math.max(els.map.width, els.map.height) / Math.max(ppm, 0.01) / 2;
-  return clamp(Math.ceil(reach / Math.max(state.boomM, 1)) + 1, 4, 10);
+function visiblePassCount() {
+  return PASS_SPAN;
 }
 
 function drawFaintLine(ctx, ppm, a, b) {
@@ -2473,6 +2497,28 @@ function drawBoom(ctx, pos, headingDeg, ppm) {
   ctx.closePath();
   ctx.fillStyle = state.applying ? '#3dce55' : '#8d948c';
   ctx.fill();
+}
+
+function drawVehicleArrow(ctx, pos, headingDeg) {
+  const heading = headingDeg * Math.PI / 180;
+  const fx = Math.sin(heading);
+  const fy = Math.cos(heading);
+  const rx = Math.cos(heading);
+  const ry = -Math.sin(heading);
+  const nose = 2.6;
+  const tail = 1.6;
+  const half = 1.35;
+  ctx.beginPath();
+  ctx.moveTo(pos.x + fx * nose, pos.y + fy * nose);
+  ctx.lineTo(pos.x - fx * tail + rx * half, pos.y - fy * tail + ry * half);
+  ctx.lineTo(pos.x - fx * tail - rx * half, pos.y - fy * tail - ry * half);
+  ctx.closePath();
+  ctx.fillStyle = '#e6b325';
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 0.16;
+  ctx.strokeStyle = '#3a2a08';
+  ctx.stroke();
 }
 
 function drawMarker(ctx, point, ppm, color) {
@@ -2770,21 +2816,9 @@ function draw() {
   if (state.a) drawMarker(ctx, state.a, ppm, '#2f9a45');
   if (state.b) drawMarker(ctx, state.b, ppm, '#d23b3b');
   drawBoom(ctx, pos, headingDeg, ppm);
+  drawVehicleArrow(ctx, pos, headingDeg);
   drawGapHatches(ctx, ppm);
 
-  const anchor = screenAnchor();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const scale = width / Math.max(1, canvas.clientWidth || width);
-  ctx.beginPath();
-  ctx.moveTo(anchor.cx, anchor.cy - 16 * scale);
-  ctx.lineTo(anchor.cx + 10 * scale, anchor.cy + 8 * scale);
-  ctx.lineTo(anchor.cx - 10 * scale, anchor.cy + 8 * scale);
-  ctx.closePath();
-  ctx.fillStyle = '#e6b325';
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, scale);
-  ctx.strokeStyle = '#3a2a08';
-  ctx.stroke();
   if (els.rose) els.rose.style.setProperty('--deg', `${-headingDeg}deg`);
   presentMap(ctx);
 }
@@ -3029,7 +3063,7 @@ function paintPass() {
 
 function shiftPass(direction) {
   const base = state.passLock == null ? currentPassNumber() : state.passLock;
-  state.passLock = base + direction;
+  state.passLock = clamp(base + direction, -PASS_SPAN, PASS_SPAN);
   paintPass();
 }
 
@@ -3244,9 +3278,8 @@ function bind() {
     if (!pinchPoints.has(event.pointerId)) return;
     pinchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinchPoints.size < 2 || !(pinchDistance > 0)) return;
-    const next = clamp(pinchZoom * pinchSpread() / pinchDistance, ZOOM_MIN, ZOOM_MAX);
-    if (next === state.zoom) return;
-    state.zoom = next;
+    const next = pinchZoom * pinchSpread() / pinchDistance;
+    if (!setZoom(next)) return;
     pinchChanged = true;
   });
   const endPinch = (event) => {
@@ -3265,9 +3298,7 @@ function bind() {
   els.map.addEventListener('pointercancel', endPinch);
   els.map.addEventListener('wheel', (event) => {
     event.preventDefault();
-    const next = clamp(state.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08), ZOOM_MIN, ZOOM_MAX);
-    if (next === state.zoom) return;
-    state.zoom = next;
+    if (!setZoom(state.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08))) return;
     saveSettings();
   }, { passive: false });
   ['gesturestart', 'gesturechange'].forEach((type) => {

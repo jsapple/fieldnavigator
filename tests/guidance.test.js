@@ -200,10 +200,32 @@ test('a pass counts only after 15 m while aligned', () => {
   assert.equal(nav.accumulatePass(travel, 1, 5, true), true);
   assert.equal(nav.accumulatePass(travel, 2, 20, false), false);
   assert.equal(travel['2'], undefined);
+  const wandered = {};
+  assert.equal(nav.accumulatePass(wandered, 1, 10, true), false);
+  assert.equal(nav.accumulatePass(wandered, 0, 4, true), false);
+  assert.equal(wandered['1'], undefined);
+  assert.equal(wandered['0'], 4);
+  assert.equal(nav.accumulatePass(wandered, 0, 11, true), true);
   const north = { ux: 0, uy: 1 };
   assert.equal(nav.alignedWithLine(0, north), true);
   assert.equal(nav.alignedWithLine(180, north), true);
   assert.equal(nav.alignedWithLine(25, north), false);
+});
+
+test('guidance stays within ten swaths either side of the line', () => {
+  const far = nav.computeSteer({ x: -150, y: 40 }, 0, { x: 0, y: 0 }, { x: 0, y: 80 }, 10, 0, null);
+  assert.equal(far.pass, 10);
+  const locked = nav.computeSteer({ x: 0, y: 40 }, 0, { x: 0, y: 0 }, { x: 0, y: 80 }, 10, 0, 14);
+  assert.equal(locked.pass, 10);
+  const other = nav.computeSteer({ x: 150, y: 40 }, 0, { x: 0, y: 0 }, { x: 0, y: 80 }, 10, 0, null);
+  assert.equal(other.pass, -10);
+});
+
+test('saved zoom is not forced into a fixed range', () => {
+  assert.equal(nav.applySavedSettings({ zoom: 5 }).zoom, 5);
+  assert.equal(nav.applySavedSettings({ zoom: 0.02 }).zoom, 0.02);
+  assert.equal(nav.applySavedSettings({ zoom: 0 }).zoom, undefined);
+  assert.equal(nav.applySavedSettings({ zoom: 0.78 }).zoom, 0.42);
 });
 
 test('look-ahead is distance along heading for one second', () => {
