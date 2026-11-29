@@ -2499,28 +2499,6 @@ function drawBoom(ctx, pos, headingDeg, ppm) {
   ctx.fill();
 }
 
-function drawVehicleArrow(ctx, pos, headingDeg) {
-  const heading = headingDeg * Math.PI / 180;
-  const fx = Math.sin(heading);
-  const fy = Math.cos(heading);
-  const rx = Math.cos(heading);
-  const ry = -Math.sin(heading);
-  const nose = 2.6;
-  const tail = 1.6;
-  const half = 1.35;
-  ctx.beginPath();
-  ctx.moveTo(pos.x + fx * nose, pos.y + fy * nose);
-  ctx.lineTo(pos.x - fx * tail + rx * half, pos.y - fy * tail + ry * half);
-  ctx.lineTo(pos.x - fx * tail - rx * half, pos.y - fy * tail - ry * half);
-  ctx.closePath();
-  ctx.fillStyle = '#e6b325';
-  ctx.fill();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 0.16;
-  ctx.strokeStyle = '#3a2a08';
-  ctx.stroke();
-}
-
 function drawMarker(ctx, point, ppm, color) {
   ctx.beginPath();
   ctx.arc(point.x, point.y, 5 / ppm, 0, Math.PI * 2);
@@ -2816,9 +2794,22 @@ function draw() {
   if (state.a) drawMarker(ctx, state.a, ppm, '#2f9a45');
   if (state.b) drawMarker(ctx, state.b, ppm, '#d23b3b');
   drawBoom(ctx, pos, headingDeg, ppm);
-  drawVehicleArrow(ctx, pos, headingDeg);
   drawGapHatches(ctx, ppm);
 
+  const anchor = screenAnchor();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const scale = width / Math.max(1, canvas.clientWidth || width);
+  const arrow = scale * 0.85;
+  ctx.beginPath();
+  ctx.moveTo(anchor.cx, anchor.cy - 16 * arrow);
+  ctx.lineTo(anchor.cx + 10 * arrow, anchor.cy + 8 * arrow);
+  ctx.lineTo(anchor.cx - 10 * arrow, anchor.cy + 8 * arrow);
+  ctx.closePath();
+  ctx.fillStyle = '#e6b325';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, scale);
+  ctx.strokeStyle = '#3a2a08';
+  ctx.stroke();
   if (els.rose) els.rose.style.setProperty('--deg', `${-headingDeg}deg`);
   presentMap(ctx);
 }
